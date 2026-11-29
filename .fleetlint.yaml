@@ -1,0 +1,28 @@
+# .fleetlint.yaml: https://github.com/fleetlint/fleetlint
+version: 1
+extends:
+  - fleetlint:recommended
+facts:
+  tier: 1
+  forge: github
+  visibility: public   # published as a public project
+  artifacts:   # what the release publishes; the Go module itself is served by proxy.golang.org from the tag
+    - kind: release-files
+      workflows: [.github/workflows/release.yml]
+scopes:   # each directory is checked as a project of the stacks listed
+  - path: .
+    stacks: [go]
+  - path: client   # @johnnycube/authkit-client; its go.mod only holds the integration-test harness
+    stacks: [node, go]
+# The stacks and artifacts listed above are what fleetlint checks: the lists replace detection, and `fleetlint check`
+# notes what detection finds beyond them. Everything else is re-detected on every run.
+exceptions:
+  - rule: repo/dev-environment
+    match: "re:_VERSION variable holds a branch or a word"
+    reason: "the tools target pins every tool; GORELEASE_VERSION is a Go pseudo-version (a pinned commit of golang.org/x/exp, which has no tags), which the check reads as a word"
+  - rule: deps/unused-check/go
+    reason: "client/go.mod (the integration-test server) is checked by the root Makefile: `make audit` runs `go mod tidy -diff` in client/"
+overrides:
+  changelog/generator-configured:
+    enabled: false
+    reason: "CHANGELOG.md is curated by hand (Keep a Changelog); `make release` refuses a tag without its section"

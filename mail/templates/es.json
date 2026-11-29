@@ -1,0 +1,113 @@
+{
+  "units": {
+    "minute": "{n} minuto",
+    "minutes": "{n} minutos",
+    "hour": "{n} hora",
+    "hours": "{n} horas",
+    "day": "{n} día",
+    "days": "{n} días"
+  },
+  "greeting": "Hola:",
+  "footer": "Recibes este correo por una acción realizada en tu cuenta de {{.Product}}.",
+  "messages": {
+    "verify_email": {
+      "subject": "Confirma tu dirección de correo para {{.Product}}",
+      "intro": [
+        "Gracias por registrarte en {{.Product}}. Confirma tu dirección de correo electrónico para activar tu cuenta."
+      ],
+      "action": "Confirmar dirección de correo",
+      "outro": [
+        "El enlace es válido durante {{.ValidFor}}.",
+        "Si no has creado ninguna cuenta, puedes ignorar este correo. La cuenta sin confirmar se eliminará automáticamente."
+      ]
+    },
+    "account_exists": {
+      "subject": "Intento de registro con tu cuenta de {{.Product}}",
+      "intro": [
+        "Alguien ha intentado crear una cuenta de {{.Product}} con esta dirección de correo. Ya existe una cuenta con esta dirección."
+      ],
+      "action": "Iniciar sesión",
+      "outro": [
+        "Si has olvidado tu contraseña, puedes restablecerla desde la página de inicio de sesión.",
+        "Si no has sido tú, puedes ignorar este correo. Tu cuenta no ha cambiado."
+      ]
+    },
+    "password_reset": {
+      "subject": "Restablece tu contraseña de {{.Product}}",
+      "intro": [
+        "Hemos recibido una solicitud para restablecer la contraseña de tu cuenta."
+      ],
+      "action": "Elegir una nueva contraseña",
+      "outro": [
+        "El enlace es válido durante {{.ValidFor}} y solo puede usarse una vez. Al restablecer la contraseña se cerrará tu sesión en todos los dispositivos.",
+        "Si no lo has solicitado, puedes ignorar este correo. Tu contraseña no cambiará."
+      ]
+    },
+    "password_changed": {
+      "subject": "Se ha cambiado tu contraseña de {{.Product}}",
+      "intro": [
+        "Se acaba de cambiar la contraseña de tu cuenta."
+      ],
+      "action": "Restablecer contraseña",
+      "outro": [
+        "Si has sido tú, no tienes que hacer nada más.",
+        "Si no, restablece tu contraseña de inmediato."
+      ]
+    },
+    "email_change_verify": {
+      "subject": "Confirma tu nueva dirección de correo para {{.Product}}",
+      "intro": [
+        "Has solicitado cambiar la dirección de correo de tu cuenta de {{.Product}} a {{.NewEmail}}. Confirma esta dirección."
+      ],
+      "action": "Confirmar nueva dirección",
+      "outro": [
+        "El enlace es válido durante {{.ValidFor}}. Hasta que lo confirmes, tu cuenta mantiene la dirección actual.",
+        "Si no lo has solicitado, puedes ignorar este correo."
+      ]
+    },
+    "email_change_notice": {
+      "subject": "Se ha cambiado la dirección de correo de tu cuenta de {{.Product}}",
+      "intro": [
+        "La dirección de correo de tu cuenta ha cambiado de {{.Email}} a {{.NewEmail}}."
+      ],
+      "action": "Deshacer el cambio",
+      "outro": [
+        "Si has sido tú, no tienes que hacer nada más.",
+        "Si no, usa el enlace para recuperar tu dirección anterior. Es válido durante {{.ValidFor}} y cierra la sesión en todos los dispositivos."
+      ]
+    },
+    "deletion_scheduled": {
+      "subject": "Tu cuenta de {{.Product}} se eliminará",
+      "intro": [
+        "Hemos recibido tu solicitud para eliminar tu cuenta. Tu cuenta queda bloqueada desde ahora y se eliminará definitivamente el {{.Date}}."
+      ],
+      "action": "Cancelar la eliminación",
+      "outro": [
+        "Hasta entonces puedes cancelar la eliminación con este enlace o iniciando sesión de nuevo.",
+        "Si no lo has solicitado, cancela la eliminación y cambia tu contraseña."
+      ]
+    },
+    "deletion_completed": {
+      "subject": "Tu cuenta de {{.Product}} se ha eliminado",
+      "intro": [
+        "Tu cuenta y los datos asociados se han eliminado definitivamente."
+      ],
+      "action": "",
+      "outro": [
+        "Gracias por usar {{.Product}}."
+      ]
+    },
+    "email_reverted": {
+      "subject": "Se ha restablecido la dirección de correo de tu cuenta de {{.Product}}",
+      "intro": [
+        "La dirección de correo de tu cuenta ha vuelto a ser {{.Email}}. {{.NewEmail}} ya no está vinculada a tu cuenta.",
+        "Para proteger tu cuenta hemos cerrado la sesión en todos los dispositivos y eliminado la contraseña, junto con las llaves de acceso, la autenticación en dos pasos y los proveedores de inicio de sesión añadidos desde que se solicitó el cambio."
+      ],
+      "action": "Establecer una nueva contraseña",
+      "outro": [
+        "El enlace es válido durante {{.ValidFor}}. Si ha caducado, usa «¿Olvidaste tu contraseña?» en la página de inicio de sesión.",
+        "Si no has deshecho el cambio tú mismo, establece una nueva contraseña de inmediato y revisa tu cuenta."
+      ]
+    }
+  }
+}

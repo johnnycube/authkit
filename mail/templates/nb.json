@@ -1,0 +1,113 @@
+{
+  "units": {
+    "minute": "{n} minutt",
+    "minutes": "{n} minutter",
+    "hour": "{n} time",
+    "hours": "{n} timer",
+    "day": "{n} dag",
+    "days": "{n} dager"
+  },
+  "greeting": "Hei,",
+  "footer": "Du får denne e-posten fordi det ble utført en handling i {{.Product}}-kontoen din.",
+  "messages": {
+    "verify_email": {
+      "subject": "Bekreft e-postadressen din for {{.Product}}",
+      "intro": [
+        "Takk for at du registrerte deg hos {{.Product}}. Bekreft e-postadressen din for å aktivere kontoen."
+      ],
+      "action": "Bekreft e-postadresse",
+      "outro": [
+        "Lenken er gyldig i {{.ValidFor}}.",
+        "Hvis du ikke har opprettet en konto, kan du se bort fra denne e-posten. Den ubekreftede kontoen blir slettet automatisk."
+      ]
+    },
+    "account_exists": {
+      "subject": "Forsøk på registrering med {{.Product}}-kontoen din",
+      "intro": [
+        "Noen prøvde å opprette en {{.Product}}-konto med denne e-postadressen. Det finnes allerede en konto for denne adressen."
+      ],
+      "action": "Logg inn",
+      "outro": [
+        "Hvis du har glemt passordet, kan du tilbakestille det på innloggingssiden.",
+        "Hvis det ikke var deg, kan du se bort fra denne e-posten. Kontoen din er ikke endret."
+      ]
+    },
+    "password_reset": {
+      "subject": "Tilbakestill passordet ditt for {{.Product}}",
+      "intro": [
+        "Vi har mottatt en forespørsel om å tilbakestille passordet for kontoen din."
+      ],
+      "action": "Velg nytt passord",
+      "outro": [
+        "Lenken er gyldig i {{.ValidFor}} og kan bare brukes én gang. Når du tilbakestiller passordet, blir du logget ut på alle enheter.",
+        "Hvis du ikke ba om dette, kan du se bort fra denne e-posten. Passordet ditt forblir uendret."
+      ]
+    },
+    "password_changed": {
+      "subject": "Passordet ditt for {{.Product}} er endret",
+      "intro": [
+        "Passordet for kontoen din ble nettopp endret."
+      ],
+      "action": "Tilbakestill passord",
+      "outro": [
+        "Hvis det var deg, trenger du ikke gjøre noe mer.",
+        "Hvis ikke, tilbakestill passordet ditt med en gang."
+      ]
+    },
+    "email_change_verify": {
+      "subject": "Bekreft den nye e-postadressen din for {{.Product}}",
+      "intro": [
+        "Du har bedt om å endre e-postadressen til {{.Product}}-kontoen din til {{.NewEmail}}. Bekreft denne adressen."
+      ],
+      "action": "Bekreft ny adresse",
+      "outro": [
+        "Lenken er gyldig i {{.ValidFor}}. Til du bekrefter, beholder kontoen den nåværende adressen.",
+        "Hvis du ikke ba om dette, kan du se bort fra denne e-posten."
+      ]
+    },
+    "email_change_notice": {
+      "subject": "E-postadressen til {{.Product}}-kontoen din er endret",
+      "intro": [
+        "E-postadressen til kontoen din ble endret fra {{.Email}} til {{.NewEmail}}."
+      ],
+      "action": "Angre endringen",
+      "outro": [
+        "Hvis det var deg, trenger du ikke gjøre noe mer.",
+        "Hvis ikke, bruk lenken for å gjenopprette den forrige adressen din. Den er gyldig i {{.ValidFor}} og logger ut alle enheter."
+      ]
+    },
+    "deletion_scheduled": {
+      "subject": "{{.Product}}-kontoen din blir slettet",
+      "intro": [
+        "Vi har mottatt forespørselen din om å slette kontoen. Kontoen er nå sperret og blir slettet permanent {{.Date}}."
+      ],
+      "action": "Avbryt slettingen",
+      "outro": [
+        "Frem til da kan du avbryte slettingen med denne lenken eller ved å logge inn igjen.",
+        "Hvis du ikke ba om dette, avbryt slettingen og endre passordet ditt."
+      ]
+    },
+    "deletion_completed": {
+      "subject": "{{.Product}}-kontoen din er slettet",
+      "intro": [
+        "Kontoen din og dataene knyttet til den er slettet permanent."
+      ],
+      "action": "",
+      "outro": [
+        "Takk for at du brukte {{.Product}}."
+      ]
+    },
+    "email_reverted": {
+      "subject": "E-postadressen til {{.Product}}-kontoen din er gjenopprettet",
+      "intro": [
+        "E-postadressen til kontoen din er satt tilbake til {{.Email}}. {{.NewEmail}} er ikke lenger knyttet til kontoen din.",
+        "For å beskytte kontoen har vi logget ut alle enheter og fjernet passordet, samt passnøkler, totrinnsbekreftelse og innloggingstjenester som er lagt til etter at endringen ble bedt om."
+      ],
+      "action": "Velg et nytt passord",
+      "outro": [
+        "Lenken er gyldig i {{.ValidFor}}. Hvis den har utløpt, bruk «Glemt passord» på innloggingssiden.",
+        "Hvis du ikke angret endringen selv, velg et nytt passord med en gang og gå gjennom kontoen din."
+      ]
+    }
+  }
+}

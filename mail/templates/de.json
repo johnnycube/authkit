@@ -1,0 +1,113 @@
+{
+  "units": {
+    "minute": "{n} Minute",
+    "minutes": "{n} Minuten",
+    "hour": "{n} Stunde",
+    "hours": "{n} Stunden",
+    "day": "{n} Tag",
+    "days": "{n} Tage"
+  },
+  "greeting": "Hallo,",
+  "footer": "Du erhältst diese E-Mail aufgrund einer Aktion in deinem {{.Product}}-Konto.",
+  "messages": {
+    "verify_email": {
+      "subject": "Bestätige deine E-Mail-Adresse für {{.Product}}",
+      "intro": [
+        "Danke für deine Registrierung bei {{.Product}}. Bitte bestätige deine E-Mail-Adresse, um dein Konto zu aktivieren."
+      ],
+      "action": "E-Mail-Adresse bestätigen",
+      "outro": [
+        "Der Link ist {{.ValidFor}} lang gültig.",
+        "Falls du kein Konto angelegt hast, kannst du diese E-Mail ignorieren. Das unbestätigte Konto wird automatisch gelöscht."
+      ]
+    },
+    "account_exists": {
+      "subject": "Registrierungsversuch für dein {{.Product}}-Konto",
+      "intro": [
+        "Jemand hat versucht, mit dieser E-Mail-Adresse ein {{.Product}}-Konto anzulegen. Für diese Adresse gibt es bereits ein Konto."
+      ],
+      "action": "Anmelden",
+      "outro": [
+        "Falls du dein Passwort vergessen hast, kannst du es auf der Anmeldeseite zurücksetzen.",
+        "Warst du das nicht, kannst du diese E-Mail ignorieren. An deinem Konto wurde nichts geändert."
+      ]
+    },
+    "password_reset": {
+      "subject": "Setze dein {{.Product}}-Passwort zurück",
+      "intro": [
+        "Wir haben eine Anfrage erhalten, das Passwort deines Kontos zurückzusetzen."
+      ],
+      "action": "Neues Passwort festlegen",
+      "outro": [
+        "Der Link ist {{.ValidFor}} lang gültig und kann nur einmal verwendet werden. Beim Zurücksetzen wirst du auf allen Geräten abgemeldet.",
+        "Falls du das nicht angefordert hast, kannst du diese E-Mail ignorieren. Dein Passwort bleibt unverändert."
+      ]
+    },
+    "password_changed": {
+      "subject": "Dein {{.Product}}-Passwort wurde geändert",
+      "intro": [
+        "Das Passwort deines Kontos wurde soeben geändert."
+      ],
+      "action": "Passwort zurücksetzen",
+      "outro": [
+        "Wenn du das warst, musst du nichts weiter tun.",
+        "Wenn nicht, setze dein Passwort sofort zurück."
+      ]
+    },
+    "email_change_verify": {
+      "subject": "Bestätige deine neue E-Mail-Adresse für {{.Product}}",
+      "intro": [
+        "Du möchtest die E-Mail-Adresse deines {{.Product}}-Kontos in {{.NewEmail}} ändern. Bitte bestätige diese Adresse."
+      ],
+      "action": "Neue Adresse bestätigen",
+      "outro": [
+        "Der Link ist {{.ValidFor}} lang gültig. Bis zur Bestätigung behält dein Konto die bisherige Adresse.",
+        "Falls du das nicht angefordert hast, kannst du diese E-Mail ignorieren."
+      ]
+    },
+    "email_change_notice": {
+      "subject": "Die E-Mail-Adresse deines {{.Product}}-Kontos wurde geändert",
+      "intro": [
+        "Die E-Mail-Adresse deines Kontos wurde von {{.Email}} in {{.NewEmail}} geändert."
+      ],
+      "action": "Änderung rückgängig machen",
+      "outro": [
+        "Wenn du das warst, musst du nichts weiter tun.",
+        "Wenn nicht, stelle mit dem Link deine bisherige Adresse wieder her. Er ist {{.ValidFor}} lang gültig und meldet alle Geräte ab."
+      ]
+    },
+    "deletion_scheduled": {
+      "subject": "Dein {{.Product}}-Konto wird gelöscht",
+      "intro": [
+        "Wir haben deinen Antrag auf Löschung deines Kontos erhalten. Dein Konto ist ab sofort gesperrt und wird am {{.Date}} endgültig gelöscht."
+      ],
+      "action": "Löschung abbrechen",
+      "outro": [
+        "Bis dahin kannst du die Löschung mit diesem Link oder durch eine erneute Anmeldung abbrechen.",
+        "Falls du das nicht beantragt hast, brich die Löschung ab und ändere dein Passwort."
+      ]
+    },
+    "deletion_completed": {
+      "subject": "Dein {{.Product}}-Konto wurde gelöscht",
+      "intro": [
+        "Dein Konto und die damit verbundenen Daten wurden endgültig gelöscht."
+      ],
+      "action": "",
+      "outro": [
+        "Danke, dass du {{.Product}} genutzt hast."
+      ]
+    },
+    "email_reverted": {
+      "subject": "Die E-Mail-Adresse deines {{.Product}}-Kontos wurde wiederhergestellt",
+      "intro": [
+        "Die E-Mail-Adresse deines Kontos wurde auf {{.Email}} zurückgesetzt. {{.NewEmail}} ist nicht mehr mit deinem Konto verknüpft.",
+        "Zum Schutz deines Kontos haben wir dich auf allen Geräten abgemeldet und das Passwort entfernt, ebenso alle Passkeys, die Zwei-Faktor-Authentifizierung und Anmeldedienste, die seit der beantragten Änderung hinzugefügt wurden."
+      ],
+      "action": "Neues Passwort festlegen",
+      "outro": [
+        "Der Link ist {{.ValidFor}} gültig. Ist er abgelaufen, nutze „Passwort vergessen“ auf der Anmeldeseite.",
+        "Wenn du die Änderung nicht selbst rückgängig gemacht hast, lege sofort ein neues Passwort fest und prüfe dein Konto."
+      ]
+    }
+  }
+}

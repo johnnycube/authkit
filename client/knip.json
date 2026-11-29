@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["src/index.ts", "src/altcha.ts", "scripts/*.mjs", "test/**/*.ts"],
+  "project": ["src/**/*.ts", "scripts/**/*.mjs", "test/**/*.ts"],
+  "ignore": ["src/generated/**"],
+  "ignoreBinaries": ["go"]
+}

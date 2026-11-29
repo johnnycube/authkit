@@ -1,0 +1,113 @@
+{
+  "units": {
+    "minute": "{n} minuto",
+    "minutes": "{n} minutos",
+    "hour": "{n} hora",
+    "hours": "{n} horas",
+    "day": "{n} dia",
+    "days": "{n} dias"
+  },
+  "greeting": "Olá,",
+  "footer": "Você está recebendo este e-mail devido a uma ação na sua conta {{.Product}}.",
+  "messages": {
+    "verify_email": {
+      "subject": "Confirme seu endereço de e-mail para {{.Product}}",
+      "intro": [
+        "Obrigado por se cadastrar em {{.Product}}. Confirme seu endereço de e-mail para ativar sua conta."
+      ],
+      "action": "Confirmar endereço de e-mail",
+      "outro": [
+        "O link é válido por {{.ValidFor}}.",
+        "Se você não criou uma conta, pode ignorar este e-mail. A conta não confirmada será removida automaticamente."
+      ]
+    },
+    "account_exists": {
+      "subject": "Tentativa de cadastro com sua conta {{.Product}}",
+      "intro": [
+        "Alguém tentou criar uma conta {{.Product}} com este endereço de e-mail. Já existe uma conta para este endereço."
+      ],
+      "action": "Entrar",
+      "outro": [
+        "Se você esqueceu sua senha, pode redefini-la na página de login.",
+        "Se não foi você, pode ignorar este e-mail. Sua conta não foi alterada."
+      ]
+    },
+    "password_reset": {
+      "subject": "Redefina sua senha de {{.Product}}",
+      "intro": [
+        "Recebemos uma solicitação para redefinir a senha da sua conta."
+      ],
+      "action": "Escolher uma nova senha",
+      "outro": [
+        "O link é válido por {{.ValidFor}} e só pode ser usado uma vez. Ao redefinir a senha, você será desconectado de todos os dispositivos.",
+        "Se você não fez essa solicitação, pode ignorar este e-mail. Sua senha continua a mesma."
+      ]
+    },
+    "password_changed": {
+      "subject": "Sua senha de {{.Product}} foi alterada",
+      "intro": [
+        "A senha da sua conta acabou de ser alterada."
+      ],
+      "action": "Redefinir senha",
+      "outro": [
+        "Se foi você, não é preciso fazer mais nada.",
+        "Caso contrário, redefina sua senha imediatamente."
+      ]
+    },
+    "email_change_verify": {
+      "subject": "Confirme seu novo endereço de e-mail para {{.Product}}",
+      "intro": [
+        "Você pediu para alterar o endereço de e-mail da sua conta {{.Product}} para {{.NewEmail}}. Confirme este endereço."
+      ],
+      "action": "Confirmar novo endereço",
+      "outro": [
+        "O link é válido por {{.ValidFor}}. Até a confirmação, sua conta mantém o endereço atual.",
+        "Se você não fez essa solicitação, pode ignorar este e-mail."
+      ]
+    },
+    "email_change_notice": {
+      "subject": "O endereço de e-mail da sua conta {{.Product}} foi alterado",
+      "intro": [
+        "O endereço de e-mail da sua conta foi alterado de {{.Email}} para {{.NewEmail}}."
+      ],
+      "action": "Desfazer a alteração",
+      "outro": [
+        "Se foi você, não é preciso fazer mais nada.",
+        "Caso contrário, use o link para restaurar seu endereço anterior. Ele é válido por {{.ValidFor}} e desconecta todos os dispositivos."
+      ]
+    },
+    "deletion_scheduled": {
+      "subject": "Sua conta {{.Product}} será excluída",
+      "intro": [
+        "Recebemos sua solicitação de exclusão da conta. Sua conta está bloqueada a partir de agora e será excluída definitivamente em {{.Date}}."
+      ],
+      "action": "Cancelar a exclusão",
+      "outro": [
+        "Até lá, você pode cancelar a exclusão com este link ou entrando novamente.",
+        "Se você não fez essa solicitação, cancele a exclusão e altere sua senha."
+      ]
+    },
+    "deletion_completed": {
+      "subject": "Sua conta {{.Product}} foi excluída",
+      "intro": [
+        "Sua conta e os dados associados a ela foram excluídos definitivamente."
+      ],
+      "action": "",
+      "outro": [
+        "Obrigado por usar {{.Product}}."
+      ]
+    },
+    "email_reverted": {
+      "subject": "O endereço de e-mail da sua conta {{.Product}} foi restaurado",
+      "intro": [
+        "O endereço de e-mail da sua conta voltou a ser {{.Email}}. {{.NewEmail}} já não está associado à sua conta.",
+        "Para proteger a sua conta, terminámos a sessão em todos os dispositivos e removemos a palavra-passe, bem como as chaves de acesso, a autenticação de dois fatores e os fornecedores de início de sessão adicionados desde o pedido de alteração."
+      ],
+      "action": "Definir uma nova palavra-passe",
+      "outro": [
+        "A ligação é válida durante {{.ValidFor}}. Se tiver expirado, use «Esqueci-me da palavra-passe» na página de início de sessão.",
+        "Se não foi você a anular a alteração, defina já uma nova palavra-passe e reveja a sua conta."
+      ]
+    }
+  }
+}

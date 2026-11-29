@@ -1,0 +1,113 @@
+{
+  "units": {
+    "minute": "{n} minute",
+    "minutes": "{n} minutes",
+    "hour": "{n} hour",
+    "hours": "{n} hours",
+    "day": "{n} day",
+    "days": "{n} days"
+  },
+  "greeting": "Hello,",
+  "footer": "You are receiving this email because of an action on your {{.Product}} account.",
+  "messages": {
+    "verify_email": {
+      "subject": "Confirm your email address for {{.Product}}",
+      "intro": [
+        "Thanks for signing up for {{.Product}}. Please confirm your email address to activate your account."
+      ],
+      "action": "Confirm email address",
+      "outro": [
+        "The link is valid for {{.ValidFor}}.",
+        "If you did not create an account, you can ignore this email. The unconfirmed account will be removed automatically."
+      ]
+    },
+    "account_exists": {
+      "subject": "Sign-up attempt for your {{.Product}} account",
+      "intro": [
+        "Someone tried to create a {{.Product}} account with this email address. An account for this address already exists."
+      ],
+      "action": "Sign in",
+      "outro": [
+        "If you have forgotten your password, you can reset it on the sign-in page.",
+        "If this wasn't you, you can ignore this email. Your account has not been changed."
+      ]
+    },
+    "password_reset": {
+      "subject": "Reset your {{.Product}} password",
+      "intro": [
+        "We received a request to reset the password of your account."
+      ],
+      "action": "Choose a new password",
+      "outro": [
+        "The link is valid for {{.ValidFor}} and can only be used once. Resetting your password signs you out on all devices.",
+        "If you did not request this, you can ignore this email. Your password stays unchanged."
+      ]
+    },
+    "password_changed": {
+      "subject": "Your {{.Product}} password was changed",
+      "intro": [
+        "The password of your account was just changed."
+      ],
+      "action": "Reset password",
+      "outro": [
+        "If you made this change, there is nothing else to do.",
+        "If you did not, reset your password right away."
+      ]
+    },
+    "email_change_verify": {
+      "subject": "Confirm your new email address for {{.Product}}",
+      "intro": [
+        "You asked to change the email address of your {{.Product}} account to {{.NewEmail}}. Please confirm this address."
+      ],
+      "action": "Confirm new address",
+      "outro": [
+        "The link is valid for {{.ValidFor}}. Until you confirm, your account keeps its current address.",
+        "If you did not request this, you can ignore this email."
+      ]
+    },
+    "email_change_notice": {
+      "subject": "The email address of your {{.Product}} account was changed",
+      "intro": [
+        "The email address of your account was changed from {{.Email}} to {{.NewEmail}}."
+      ],
+      "action": "Undo this change",
+      "outro": [
+        "If you made this change, there is nothing else to do.",
+        "If you did not, use the link to restore your previous address. It is valid for {{.ValidFor}} and signs out all devices."
+      ]
+    },
+    "deletion_scheduled": {
+      "subject": "Your {{.Product}} account will be deleted",
+      "intro": [
+        "We received your request to delete your account. Your account is locked from now on and will be deleted permanently on {{.Date}}."
+      ],
+      "action": "Cancel deletion",
+      "outro": [
+        "Until then you can cancel the deletion with this link or by signing in again.",
+        "If you did not request this, cancel the deletion and change your password."
+      ]
+    },
+    "deletion_completed": {
+      "subject": "Your {{.Product}} account has been deleted",
+      "intro": [
+        "Your account and the data associated with it have been deleted permanently."
+      ],
+      "action": "",
+      "outro": [
+        "Thank you for using {{.Product}}."
+      ]
+    },
+    "email_reverted": {
+      "subject": "Your {{.Product}} email address was restored",
+      "intro": [
+        "The email address of your account was changed back to {{.Email}}. {{.NewEmail}} is no longer linked to your account.",
+        "To protect your account we signed out every device and removed the password, along with any passkeys, two-factor authentication and sign-in providers added since the change was requested."
+      ],
+      "action": "Set a new password",
+      "outro": [
+        "The link is valid for {{.ValidFor}}. If it has expired, use \"Forgot password\" on the sign-in page.",
+        "If you did not undo the change yourself, set a new password right away and review your account."
+      ]
+    }
+  }
+}

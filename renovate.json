@@ -1,0 +1,113 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:best-practices",
+    ":dependencyDashboard",
+    ":semanticCommits",
+    "customManagers:makefileVersions",
+    "customManagers:githubActionsVersions"
+  ],
+  "postUpdateOptions": [
+    "gomodTidy",
+    "gomodUpdateImportPaths"
+  ],
+  "labels": [
+    "dependencies"
+  ],
+  "rebaseWhen": "behind-base-branch",
+  "prHourlyLimit": 0,
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
+  "internalChecksFilter": "strict",
+  "pre-commit": {
+    "enabled": true
+  },
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "labels": [
+      "security"
+    ]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Container images pinned in Go tests and the TS client's Go test server (testcontainers)",
+      "managerFilePatterns": [
+        "/_test\\.go$/",
+        "/^client/test/server/.+\\.go$/"
+      ],
+      "matchStrings": [
+        "\"(?<depName>docker\\.io/[^:\"]+):(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "go modules (non-major)"
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "npm (non-major)"
+    },
+    {
+      "description": "openapi-typescript supports TypeScript 5 only (peer ^5.x).",
+      "matchPackageNames": [
+        "typescript"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "addLabels": [
+        "needs-migration"
+      ]
+    },
+    {
+      "description": "The TS client's Go test server uses authkit through a local replace directive.",
+      "matchPackageNames": [
+        "github.com/johnnycube/authkit"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Go major versions change the module path and need a code migration.",
+      "matchDatasources": [
+        "go"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "addLabels": [
+        "needs-migration"
+      ]
+    },
+    {
+      "description": "Actions, their digests and the CI tools in one PR",
+      "matchFileNames": [
+        ".github/workflows/**"
+      ],
+      "groupName": "ci"
+    },
+    {
+      "description": "Postgres in CI and in the tests moves together",
+      "matchDepNames": [
+        "docker.io/library/postgres"
+      ],
+      "groupName": "postgres"
+    }
+  ]
+}

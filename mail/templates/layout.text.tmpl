@@ -1,0 +1,12 @@
+{{.Greeting}}
+{{range .Intro}}
+{{.}}
+{{end}}{{if .Action}}
+{{.Action}}:
+{{.Link}}
+{{end}}{{range .Outro}}
+{{.}}
+{{end}}
+--
+{{.Footer}}{{if .BaseURL}}
+{{.BaseURL}}{{end}}

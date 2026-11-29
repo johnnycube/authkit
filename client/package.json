@@ -1,0 +1,81 @@
+{
+  "name": "@johnnycube/authkit-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Framework-agnostic browser client for authkit: typed endpoints, CSRF, passkeys, ALTCHA and a session store.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./altcha": {
+      "types": "./dist/altcha.d.ts",
+      "import": "./dist/altcha.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "homepage": "https://github.com/johnnycube/authkit/tree/main/client#readme",
+  "bugs": {
+    "url": "https://github.com/johnnycube/authkit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/johnnycube/authkit.git",
+    "directory": "client"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "gen": "openapi-typescript ../api/openapi.yaml -o src/generated/openapi.ts && node scripts/gen-routes.mjs && biome format --write src/generated",
+    "gen:check": "node scripts/gen-check.mjs",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "biome ci .",
+    "fmt": "biome check --write .",
+    "test": "vitest run",
+    "cover": "vitest run --coverage",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "knip": "knip",
+    "audit": "npm audit --omit=dev && npm audit --audit-level=high && license-checker-rseidelsohn --production --excludePrivatePackages --onlyAllow 'MIT;ISC;Apache-2.0;BSD-2-Clause;BSD-3-Clause;0BSD' --summary",
+    "check": "npm run release:check && npm run gen:check && npm run lint && npm run typecheck && npm run cover && npm run build && npm run knip && npm run audit",
+    "release:check": "node scripts/release-check.mjs"
+  },
+  "dependencies": {
+    "@simplewebauthn/browser": "^14.0.0",
+    "altcha": "^3.7.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/node": "24.19.2",
+    "@vitest/coverage-v8": "5.1.1",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "fetch-cookie": "3.2.0",
+    "knip": "6.48.0",
+    "license-checker-rseidelsohn": "5.0.1",
+    "openapi-typescript": "7.13.0",
+    "tough-cookie": "6.1.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.1",
+    "yaml": "2.9.1"
+  },
+  "keywords": [
+    "authentication",
+    "passkeys",
+    "webauthn",
+    "totp",
+    "oauth",
+    "csrf",
+    "altcha",
+    "svelte"
+  ]
+}

@@ -1,0 +1,1106 @@
+openapi: 3.1.0
+info:
+  title: authkit
+  version: 0.1.0
+  summary: Authentication and account endpoints a host backend mounts with authkit.
+  description: |
+    JSON over HTTPS between a first-party frontend (`FRONTEND_ORIGIN`) and the API host of the same site.
+
+    **Browser contract**
+    - Send every request with credentials (`fetch(..., {credentials: "include"})`).
+    - Fetch a CSRF token from `GET /auth/csrf` and send it as `X-CSRF-Token` on every non-GET request (the
+      `csrf` security requirement; `session` marks endpoints that need the session cookie). Requests
+      from another origin are rejected with `403 origin_forbidden`, requests without a valid token with
+      `403 csrf_failed`.
+    - Errors are `{"error": "<code>"}`. Codes common to all endpoints: `invalid_request` (malformed JSON or unknown
+      fields), `body_too_large` (over 64 KiB), `csrf_failed`, `origin_forbidden`, `rate_limited` (with
+      `Retry-After`), `internal`. Endpoints that hash a password may answer `503 server_busy` (with `Retry-After`)
+      while the bounded password-hashing queue is full.
+    - Sensitive endpoints need sudo mode: a login or re-authentication within the last 5 minutes. Outside it they
+      answer `403 reauth_required`; re-authenticate with `POST /account/reauth`, the passkey re-auth ceremony or
+      OAuth with `mode: reauth`, then retry.
+    - Tokens from mail links arrive in the URL fragment (`#token=...`) of the frontend page and are posted in the
+      body.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: https://api.example.com
+    description: The project's API host (PUBLIC_API_URL)
+tags:
+  - name: session
+    description: CSRF, ALTCHA, login, logout
+  - name: registration
+  - name: recovery
+    description: Mail-link flows that work without a session
+  - name: passkeys
+  - name: oauth
+  - name: account
+    description: Endpoints that need a session
+security: []
+paths:
+  /auth/csrf:
+    get:
+      tags: [session]
+      operationId: getCsrfToken
+      summary: CSRF token for this browser
+      description: Sets the `__Host-authkit_csrf` cookie on first use and returns the matching token.
+      responses:
+        "200":
+          description: Token for the X-CSRF-Token header
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CsrfToken" }
+  /auth/altcha:
+    get:
+      tags: [session]
+      operationId: getAltchaChallenge
+      summary: ALTCHA proof-of-work challenge (protocol v2, widget v3)
+      responses:
+        "200":
+          description: Signed challenge for the ALTCHA widget; valid for 10 minutes and usable once
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AltchaChallenge" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/register:
+    post:
+      tags: [registration]
+      operationId: register
+      summary: Create an account and send the verification mail
+      description: |
+        Always answers 202 for a well-formed request, whether or not the address is taken; the account work runs
+        after the response. A new or still unverified address gets a verification link (24 h; a new registration
+        replaces the password, older links and any sign-in methods attached to an unverified account); a verified
+        address gets an "account exists" notice instead.
+      security: [{ csrf: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password, altcha]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, minLength: 10, description: "10 to 256 bytes of UTF-8" }
+                language: { $ref: "#/components/schemas/Language" }
+                altcha: { $ref: "#/components/schemas/AltchaPayload" }
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+        "400": { $ref: "#/components/responses/BadRequest", description: "invalid_email, weak_password, invalid_request" }
+        "403": { $ref: "#/components/responses/Forbidden", description: "altcha_required, altcha_invalid, csrf_failed, origin_forbidden" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Busy" }
+  /auth/verify:
+    post:
+      tags: [registration]
+      operationId: verifyEmail
+      summary: Confirm the address with the token from the verification mail
+      description: Does not sign in; the user logs in afterwards.
+      security: [{ csrf: [] }]
+      requestBody: { $ref: "#/components/requestBodies/Token" }
+      responses:
+        "204": { description: Verified }
+        "400": { $ref: "#/components/responses/BadRequest", description: invalid_token }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/verify/resend:
+    post:
+      tags: [registration]
+      operationId: resendVerification
+      summary: Send a new verification link
+      description: Always 202; only unverified accounts get a mail.
+      security: [{ csrf: [] }]
+      requestBody: { $ref: "#/components/requestBodies/EmailWithAltcha" }
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+        "403": { $ref: "#/components/responses/Forbidden", description: "altcha_required, altcha_invalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/login:
+    post:
+      tags: [session]
+      operationId: login
+      summary: Password login (first factor)
+      description: |
+        `altcha` is required once 3 logins failed for the email address or the client IP (IPv6: its /64) within
+        15 minutes; the 401 answer says so in `altcha_required`. From the third failure on, the client IP also waits
+        a delay that doubles from 1 s up to 5 minutes (`429 rate_limited` with `Retry-After`). Accounts are never
+        locked. On success the answer is one of:
+        - `ok`: session cookie set.
+        - `mfa_required`: a pending-login cookie is set; finish with `/auth/login/totp` or the passkey ceremony
+          within 5 minutes (5 attempts).
+        - `restore_required`: the account waits for deletion; `/auth/login/restore` cancels the deletion and signs
+          in, ignoring it leaves the deletion scheduled.
+      security: [{ csrf: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+                altcha: { $ref: "#/components/schemas/AltchaPayload" }
+      responses:
+        "200":
+          description: First factor accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginResponse" }
+        "401":
+          description: invalid_credentials (same answer for unknown accounts)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginFailure" }
+        "403": { $ref: "#/components/responses/Forbidden", description: "email_not_verified (only after a correct password), altcha_required, altcha_invalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Busy" }
+  /auth/login/totp:
+    post:
+      tags: [session]
+      operationId: loginTotp
+      summary: Second factor with a TOTP code or a recovery code
+      description: |
+        A pending login allows 5 attempts. Failed codes also count per account (across logins, decaying after a
+        day without failures): from the fifth on, every attempt needs `altcha` and waits a delay that doubles from
+        1 s up to 15 minutes (`429 rate_limited`). A code is accepted once only.
+      security: [{ csrf: [] }]
+      requestBody: { $ref: "#/components/requestBodies/Factor" }
+      responses:
+        "200":
+          description: Second factor accepted; status ok or restore_required
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginResponse" }
+        "401":
+          description: invalid_code (with `altcha_required`), pending_expired
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/FactorFailure" }
+                  - { $ref: "#/components/schemas/Error" }
+        "403": { $ref: "#/components/responses/Forbidden", description: "altcha_required, altcha_invalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/login/passkey/begin:
+    post:
+      tags: [session, passkeys]
+      operationId: loginPasskeyBegin
+      summary: Start a passkey assertion as second factor
+      security: [{ csrf: [] }]
+      responses:
+        "200":
+          description: Options for navigator.credentials.get (the ceremony is kept with the pending login)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CeremonyResponse" }
+        "400": { $ref: "#/components/responses/BadRequest", description: no_passkeys }
+        "401": { $ref: "#/components/responses/Unauthorized", description: pending_expired }
+  /auth/login/passkey/finish:
+    post:
+      tags: [session, passkeys]
+      operationId: loginPasskeyFinish
+      summary: Finish the second-factor passkey assertion
+      security: [{ csrf: [] }]
+      requestBody: { $ref: "#/components/requestBodies/Ceremony" }
+      responses:
+        "200":
+          description: Status ok or restore_required
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginResponse" }
+        "400": { $ref: "#/components/responses/BadRequest", description: ceremony_missing }
+        "401": { $ref: "#/components/responses/Unauthorized", description: "passkey_invalid, pending_expired" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/login/restore:
+    post:
+      tags: [session]
+      operationId: loginRestore
+      summary: Cancel the pending deletion and sign in
+      security: [{ csrf: [] }]
+      responses:
+        "200":
+          description: Status ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized", description: pending_expired }
+  /auth/passkey/begin:
+    post:
+      tags: [session, passkeys]
+      operationId: passkeyLoginBegin
+      summary: Start a passwordless passkey login (discoverable credential, user verification required)
+      security: [{ csrf: [] }]
+      responses:
+        "200":
+          description: Ceremony id and options for navigator.credentials.get (5 minutes)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CeremonyResponse" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/passkey/finish:
+    post:
+      tags: [session, passkeys]
+      operationId: passkeyLoginFinish
+      summary: Finish the passwordless login; a user-verified passkey satisfies both factors
+      security: [{ csrf: [] }]
+      requestBody: { $ref: "#/components/requestBodies/Ceremony" }
+      responses:
+        "200":
+          description: Status ok or restore_required
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginResponse" }
+        "400": { $ref: "#/components/responses/BadRequest", description: ceremony_expired }
+        "401": { $ref: "#/components/responses/Unauthorized", description: passkey_invalid }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/logout:
+    post:
+      tags: [session]
+      operationId: logout
+      summary: End this session
+      security: [{ csrf: [] }]
+      responses:
+        "204": { description: Signed out (also without a session) }
+  /auth/password/reset:
+    post:
+      tags: [recovery]
+      operationId: requestPasswordReset
+      summary: Mail a password reset link (1 h, single use)
+      description: Always 202.
+      security: [{ csrf: [] }]
+      requestBody: { $ref: "#/components/requestBodies/EmailWithAltcha" }
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+        "403": { $ref: "#/components/responses/Forbidden", description: "altcha_required, altcha_invalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/password/reset/confirm:
+    post:
+      tags: [recovery]
+      operationId: confirmPasswordReset
+      summary: Set a new password with the reset token
+      description: |
+        Revokes every session, cancels a pending email change, verifies the address, and sends a "password
+        changed" notice.
+      security: [{ csrf: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, password]
+              properties:
+                token: { $ref: "#/components/schemas/MailToken" }
+                password: { type: string, minLength: 10 }
+      responses:
+        "204": { description: Password changed }
+        "400": { $ref: "#/components/responses/BadRequest", description: "invalid_token, weak_password" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Busy" }
+  /auth/email/confirm:
+    post:
+      tags: [recovery]
+      operationId: confirmEmailChange
+      summary: Confirm the new address with the token sent to it
+      description: |
+        Switches the address and mails the old one a revert link valid for 7 days. Works without a session, but
+        only while the account still has the address and security version the change was requested under: a
+        password reset, password change or logout-all in between makes the token `invalid_token`.
+      security: [{ csrf: [] }]
+      requestBody: { $ref: "#/components/requestBodies/Token" }
+      responses:
+        "204": { description: Address changed }
+        "400": { $ref: "#/components/responses/BadRequest", description: invalid_token }
+        "409": { $ref: "#/components/responses/Conflict", description: email_in_use }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/email/revert:
+    post:
+      tags: [recovery]
+      operationId: revertEmailChange
+      summary: Restore the previous address with the token sent to it
+      description: |
+        Hands the account back to the old mailbox: restores the address, revokes every session, removes the
+        password and every passkey, TOTP setup and linked identity added since the change was requested, and mails
+        the restored address a link to set a new password (1 h; "forgot password" works afterwards).
+      security: [{ csrf: [] }]
+      requestBody: { $ref: "#/components/requestBodies/Token" }
+      responses:
+        "204": { description: Address restored }
+        "400": { $ref: "#/components/responses/BadRequest", description: invalid_token }
+        "409": { $ref: "#/components/responses/Conflict", description: email_in_use }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/deletion/cancel:
+    post:
+      tags: [recovery]
+      operationId: cancelDeletion
+      summary: Cancel a pending deletion with the token from the deletion mail
+      security: [{ csrf: [] }]
+      requestBody: { $ref: "#/components/requestBodies/Token" }
+      responses:
+        "204": { description: Deletion cancelled; the user can sign in again }
+        "400": { $ref: "#/components/responses/BadRequest", description: invalid_token }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/oauth/providers:
+    get:
+      tags: [oauth]
+      operationId: listOAuthProviders
+      summary: Enabled OAuth/OIDC providers (empty unless configured)
+      responses:
+        "200":
+          description: Providers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [providers]
+                properties:
+                  providers:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, display_name]
+                      properties:
+                        name: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,31}$" }
+                        display_name: { type: string }
+  /auth/oauth/{provider}/start:
+    post:
+      tags: [oauth]
+      operationId: startOAuth
+      summary: Start an authorization code flow with PKCE, state and nonce
+      description: |
+        Sets a state cookie bound to this browser and returns the provider URL to navigate to. The provider
+        redirects to `/auth/oauth/{provider}/callback`, which redirects to the frontend's OAuth result page.
+        - `login`: sign in or create an account; never links to an existing account by email.
+        - `link`: add the identity to the signed-in account (session and sudo mode required).
+        - `reauth`: refresh sudo mode with an identity already linked to the signed-in account.
+      security: [{ csrf: [] }]
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [mode]
+              properties:
+                mode: { type: string, enum: [login, link, reauth] }
+                language: { $ref: "#/components/schemas/Language" }
+      responses:
+        "200":
+          description: Provider authorization URL
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [redirect_url]
+                properties:
+                  redirect_url: { type: string, format: uri }
+        "400": { $ref: "#/components/responses/BadRequest", description: invalid_mode }
+        "401": { $ref: "#/components/responses/Unauthorized", description: "unauthorized (link, reauth)" }
+        "403": { $ref: "#/components/responses/Forbidden", description: "reauth_required (link)" }
+        "404": { $ref: "#/components/responses/NotFound", description: unknown_provider }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /auth/oauth/{provider}/callback:
+    get:
+      tags: [oauth]
+      operationId: oauthCallback
+      summary: Provider redirect target (browser navigation, not fetch)
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        "303":
+          description: |
+            Redirect to the frontend's OAuth result page with `?status=` (`ok`, `mfa_required`, `restore_required`,
+            `verification_required`, `linked`, `reauthenticated`) or `?error=` (`state_invalid`, `access_denied`,
+            `provider_error`, `email_required`, `email_unverified`, `account_exists`, `identity_in_use`,
+            `identity_mismatch`). `email_unverified`: the provider does not vouch for the address, so no account is
+            created; the user registers with a password and links the provider later. For `mfa_required` and
+            `restore_required` the frontend continues with the pending-login endpoints.
+          headers:
+            Location: { schema: { type: string, format: uri } }
+  /account:
+    get:
+      tags: [account]
+      operationId: getAccount
+      summary: The signed-in account
+      security: [{ session: [] }]
+      responses:
+        "200":
+          description: Account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [account]
+      operationId: updateAccount
+      summary: Change the language mails are sent in
+      security: [{ session: [], csrf: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [language]
+              properties:
+                language: { $ref: "#/components/schemas/Language" }
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/BadRequest", description: unsupported_language }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /account/reauth:
+    post:
+      tags: [account]
+      operationId: reauthenticate
+      summary: Enter sudo mode with the password, a TOTP code or a recovery code
+      security: [{ session: [], csrf: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              description: |
+                Exactly one of password, code or recovery_code. Codes share the per-account second-factor counter
+                of /auth/login/totp, including its `altcha` requirement and delay.
+              properties:
+                password: { type: string }
+                code: { type: string, pattern: "^[0-9]{6}$" }
+                recovery_code: { type: string }
+                altcha: { $ref: "#/components/schemas/AltchaPayload" }
+      responses:
+        "200": { $ref: "#/components/responses/Reauthenticated" }
+        "401":
+          description: invalid_credentials (for codes with `altcha_required`), unauthorized
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/FactorFailure" }
+                  - { $ref: "#/components/schemas/Error" }
+        "403": { $ref: "#/components/responses/Forbidden", description: "altcha_required, altcha_invalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Busy" }
+  /account/reauth/passkey/begin:
+    post:
+      tags: [account, passkeys]
+      operationId: reauthPasskeyBegin
+      summary: Start a passkey assertion for sudo mode
+      security: [{ session: [], csrf: [] }]
+      responses:
+        "200":
+          description: Ceremony
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CeremonyResponse" }
+        "400": { $ref: "#/components/responses/BadRequest", description: no_passkeys }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /account/reauth/passkey/finish:
+    post:
+      tags: [account, passkeys]
+      operationId: reauthPasskeyFinish
+      summary: Finish the passkey assertion for sudo mode
+      security: [{ session: [], csrf: [] }]
+      requestBody: { $ref: "#/components/requestBodies/Ceremony" }
+      responses:
+        "200": { $ref: "#/components/responses/Reauthenticated" }
+        "400": { $ref: "#/components/responses/BadRequest", description: ceremony_expired }
+        "401": { $ref: "#/components/responses/Unauthorized", description: "passkey_invalid, unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /account/password:
+    post:
+      tags: [account]
+      operationId: changePassword
+      summary: Change the password (or set a first one)
+      description: |
+        Needs `current_password` when the account has a password; setting a first password (OAuth or passkey-only
+        accounts) needs sudo mode instead. Revokes every other session, cancels a pending email change and mails a
+        notice.
+      security: [{ session: [], csrf: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [new_password]
+              properties:
+                current_password: { type: string }
+                new_password: { type: string, minLength: 10 }
+      responses:
+        "204": { description: Changed }
+        "400": { $ref: "#/components/responses/BadRequest", description: weak_password }
+        "401": { $ref: "#/components/responses/Unauthorized", description: "invalid_credentials, unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden", description: "reauth_required (first password)" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Busy" }
+  /account/email:
+    post:
+      tags: [account]
+      operationId: requestEmailChange
+      summary: Mail a confirmation link to a new address (sudo)
+      description: Always 202 for a valid, different address; a taken address gets no mail.
+      security: [{ session: [], csrf: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+        "400": { $ref: "#/components/responses/BadRequest", description: "invalid_email, email_unchanged" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden", description: reauth_required }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /account/sessions:
+    get:
+      tags: [account]
+      operationId: listSessions
+      summary: Active sessions of the account
+      security: [{ session: [] }]
+      responses:
+        "200":
+          description: Sessions, most recently used first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessions]
+                properties:
+                  sessions:
+                    type: array
+                    items: { $ref: "#/components/schemas/Session" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /account/sessions/{id}:
+    delete:
+      tags: [account]
+      operationId: revokeSession
+      summary: Revoke one session (the current one signs out)
+      security: [{ session: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Revoked }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /account/logout-all:
+    post:
+      tags: [account]
+      operationId: logoutAll
+      summary: Revoke every session of the account, this one included
+      description: Also cancels a pending email change and drops pending logins.
+      security: [{ session: [], csrf: [] }]
+      responses:
+        "204": { description: All sessions revoked }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /account/totp/enroll:
+    post:
+      tags: [account]
+      operationId: enrollTotp
+      summary: Start TOTP enrolment (sudo)
+      description: Returns a new secret; it is active only after `/account/totp/confirm`.
+      security: [{ session: [], csrf: [] }]
+      responses:
+        "200":
+          description: Secret for the authenticator app
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [secret, otpauth_url]
+                properties:
+                  secret: { type: string, description: Base32 secret for manual entry }
+                  otpauth_url: { type: string, description: "otpauth:// URI to render as QR code" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden", description: reauth_required }
+        "409": { $ref: "#/components/responses/Conflict", description: totp_enabled }
+  /account/totp/confirm:
+    post:
+      tags: [account]
+      operationId: confirmTotp
+      summary: Activate TOTP with a first code; returns 10 recovery codes once
+      security: [{ session: [], csrf: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, pattern: "^[0-9]{6}$" }
+      responses:
+        "200": { $ref: "#/components/responses/RecoveryCodes" }
+        "401": { $ref: "#/components/responses/Unauthorized", description: "invalid_code, unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict", description: totp_not_pending }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /account/totp:
+    delete:
+      tags: [account]
+      operationId: disableTotp
+      summary: Disable TOTP and delete the recovery codes (sudo)
+      security: [{ session: [], csrf: [] }]
+      responses:
+        "204": { description: Disabled }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden", description: reauth_required }
+  /account/totp/recovery-codes:
+    post:
+      tags: [account]
+      operationId: regenerateRecoveryCodes
+      summary: Replace the recovery codes (sudo)
+      security: [{ session: [], csrf: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/RecoveryCodes" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden", description: reauth_required }
+        "409": { $ref: "#/components/responses/Conflict", description: totp_disabled }
+  /account/passkeys:
+    get:
+      tags: [account, passkeys]
+      operationId: listPasskeys
+      summary: Registered passkeys
+      security: [{ session: [] }]
+      responses:
+        "200":
+          description: Passkeys
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [passkeys]
+                properties:
+                  passkeys:
+                    type: array
+                    items: { $ref: "#/components/schemas/Passkey" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /account/passkeys/begin:
+    post:
+      tags: [account, passkeys]
+      operationId: registerPasskeyBegin
+      summary: Start registering a passkey (sudo; resident key and user verification required)
+      security: [{ session: [], csrf: [] }]
+      responses:
+        "200":
+          description: Ceremony id and options for navigator.credentials.create
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CeremonyResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden", description: reauth_required }
+  /account/passkeys/finish:
+    post:
+      tags: [account, passkeys]
+      operationId: registerPasskeyFinish
+      summary: Finish registering a passkey
+      security: [{ session: [], csrf: [] }]
+      requestBody: { $ref: "#/components/requestBodies/Ceremony" }
+      responses:
+        "201":
+          description: Registered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Passkey" }
+        "400": { $ref: "#/components/responses/BadRequest", description: "ceremony_expired, passkey_invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict", description: passkey_exists }
+  /account/passkeys/{id}:
+    patch:
+      tags: [account, passkeys]
+      operationId: renamePasskey
+      summary: Rename a passkey
+      security: [{ session: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64 }
+      responses:
+        "204": { description: Renamed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [account, passkeys]
+      operationId: deletePasskey
+      summary: Remove a passkey (sudo; never the last login method)
+      security: [{ session: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden", description: reauth_required }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict", description: last_login_method }
+  /account/identities:
+    get:
+      tags: [account, oauth]
+      operationId: listIdentities
+      summary: Linked OAuth/OIDC identities
+      security: [{ session: [] }]
+      responses:
+        "200":
+          description: Identities
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [identities]
+                properties:
+                  identities:
+                    type: array
+                    items: { $ref: "#/components/schemas/Identity" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /account/identities/{id}:
+    delete:
+      tags: [account, oauth]
+      operationId: unlinkIdentity
+      summary: Unlink an identity (sudo; never the last login method)
+      security: [{ session: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Unlinked }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden", description: reauth_required }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict", description: last_login_method }
+  /account/deletion:
+    post:
+      tags: [account]
+      operationId: requestDeletion
+      summary: Schedule deletion after the 14-day grace period (sudo)
+      description: Locks the account, revokes every session and mails a cancel link.
+      security: [{ session: [], csrf: [] }]
+      responses:
+        "202":
+          description: Scheduled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deletion_scheduled_for]
+                properties:
+                  deletion_scheduled_for: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden", description: reauth_required }
+  /account/export:
+    get:
+      tags: [account]
+      operationId: exportData
+      summary: GDPR Art. 20 export of the account's data (sudo)
+      security: [{ session: [] }]
+      responses:
+        "200":
+          description: JSON attachment
+          headers:
+            Content-Disposition: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExportDocument" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden", description: reauth_required }
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-authkit_session
+      description: Opaque session cookie (HttpOnly, Secure, SameSite=Lax), 30-day sliding expiry.
+    csrf:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Token from GET /auth/csrf; required on every non-GET request together with the CSRF cookie.
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  requestBodies:
+    Token:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [token]
+            properties:
+              token: { $ref: "#/components/schemas/MailToken" }
+    EmailWithAltcha:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [email, altcha]
+            properties:
+              email: { type: string }
+              altcha: { $ref: "#/components/schemas/AltchaPayload" }
+    Factor:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            description: Exactly one of code or recovery_code; altcha once a failure answer said altcha_required.
+            properties:
+              code: { type: string, pattern: "^[0-9]{6}$" }
+              recovery_code: { type: string, examples: ["k4mzpq-7xh2ab"] }
+              altcha: { $ref: "#/components/schemas/AltchaPayload" }
+    Ceremony:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [credential]
+            properties:
+              ceremony_id: { type: string, description: From the begin response; omitted for the second-factor ceremony }
+              name: { type: string, maxLength: 64, description: Passkey name, registration only }
+              credential:
+                type: object
+                additionalProperties: true
+                description: PublicKeyCredential serialised as JSON (toJSON()) from navigator.credentials
+  responses:
+    Accepted:
+      description: Accepted; the outcome is not disclosed
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status: { const: accepted }
+    Reauthenticated:
+      description: Sudo mode until the returned time
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [reauthenticated_until]
+            properties:
+              reauthenticated_until: { type: string, format: date-time }
+    RecoveryCodes:
+      description: Recovery codes, shown once; each works once
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [recovery_codes]
+            properties:
+              recovery_codes:
+                type: array
+                minItems: 10
+                maxItems: 10
+                items: { type: string, pattern: "^[a-z2-9]{6}-[a-z2-9]{6}$" }
+    BadRequest:
+      description: Invalid input
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: No valid session (unauthorized) or failed factor
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Refused (csrf_failed, origin_forbidden, reauth_required, altcha_*)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: not_found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Conflicting state
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: rate_limited
+      headers:
+        Retry-After: { schema: { type: integer }, description: Seconds until the next attempt }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Busy:
+      description: server_busy; the password-hashing queue is full
+      headers:
+        Retry-After: { schema: { type: integer }, description: Seconds until the next attempt }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, examples: [invalid_credentials] }
+    CsrfToken:
+      type: object
+      required: [csrf_token]
+      properties:
+        csrf_token: { type: string }
+    Language:
+      type: string
+      enum: [en, de, fr, es, it, pt, ja, nb, zh]
+      description: Mail language; unknown values fall back to the project's default. Projects may allow a subset.
+    MailToken:
+      type: string
+      pattern: "^[A-Za-z0-9_-]{43}$"
+      description: Token from the `#token=` fragment of a mail link
+    AltchaPayload:
+      type: string
+      contentEncoding: base64
+      description: Base64 JSON `{challenge, solution}` as produced by the ALTCHA widget
+    AltchaChallenge:
+      type: object
+      required: [parameters, signature]
+      properties:
+        parameters:
+          type: object
+          required: [algorithm, nonce, salt, cost, keyLength, keyPrefix]
+          properties:
+            algorithm: { type: string, examples: ["PBKDF2/SHA-256"] }
+            nonce: { type: string }
+            salt: { type: string }
+            cost: { type: integer }
+            keyLength: { type: integer }
+            keyPrefix: { type: string }
+            keySignature: { type: string }
+            expiresAt: { type: integer, description: Unix seconds }
+        signature: { type: string }
+    User:
+      type: object
+      required: [id, email, email_verified, language, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        email_verified: { type: boolean }
+        language: { $ref: "#/components/schemas/Language" }
+        created_at: { type: string, format: date-time }
+        deletion_requested_at: { type: string, format: date-time }
+    Account:
+      allOf:
+        - $ref: "#/components/schemas/User"
+        - type: object
+          required: [has_password, totp_enabled, recovery_codes_left, passkeys, identities, session_method, oauth_providers]
+          properties:
+            has_password: { type: boolean }
+            totp_enabled: { type: boolean }
+            recovery_codes_left: { type: integer }
+            passkeys: { type: integer, description: Number of registered passkeys }
+            identities: { type: integer, description: Number of linked OAuth identities }
+            session_method: { type: string, description: "password, passkey or oauth:<provider>" }
+            reauthenticated_until: { type: string, format: date-time, description: Present while in sudo mode }
+            oauth_providers: { type: array, items: { type: string } }
+    LoginResponse:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, mfa_required, restore_required] }
+        user:
+          $ref: "#/components/schemas/Account"
+          description: The signed-in account (status ok), the same document GET /account returns
+        methods:
+          type: array
+          description: Second factors available (mfa_required)
+          items: { type: string, enum: [totp, recovery_code, passkey] }
+        deletion_scheduled_for: { type: string, format: date-time, description: restore_required only }
+    LoginFailure:
+      type: object
+      required: [error, altcha_required]
+      properties:
+        error: { const: invalid_credentials }
+        altcha_required: { type: boolean, description: The next attempt must carry an ALTCHA payload }
+    FactorFailure:
+      type: object
+      required: [error, altcha_required]
+      properties:
+        error: { type: string, enum: [invalid_code, invalid_credentials] }
+        altcha_required: { type: boolean, description: The next second-factor attempt must carry an ALTCHA payload }
+    CeremonyResponse:
+      type: object
+      required: [options]
+      properties:
+        ceremony_id: { type: string, description: Send back with finish; absent for the second-factor ceremony }
+        options:
+          type: object
+          additionalProperties: true
+          description: "`{publicKey: ...}` for PublicKeyCredential.parseCreationOptionsFromJSON / parseRequestOptionsFromJSON"
+    Session:
+      type: object
+      required: [id, auth_method, user_agent, created_at, last_seen_at, expires_at, current]
+      properties:
+        id: { type: string, format: uuid }
+        auth_method: { type: string }
+        user_agent: { type: string }
+        created_at: { type: string, format: date-time }
+        last_seen_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        current: { type: boolean }
+    Passkey:
+      type: object
+      required: [id, name, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time }
+    Identity:
+      type: object
+      required: [id, provider, email, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        provider: { type: string }
+        email: { type: string, description: Address the provider reported at the last sign-in }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time }
+    ExportDocument:
+      type: object
+      required: [exported_at, account, totp_enabled, sessions, passkeys, identities]
+      properties:
+        exported_at: { type: string, format: date-time }
+        account: { $ref: "#/components/schemas/User" }
+        last_login_at: { type: string, format: date-time }
+        totp_enabled: { type: boolean }
+        sessions: { type: array, items: { $ref: "#/components/schemas/Session" } }
+        passkeys: { type: array, items: { $ref: "#/components/schemas/Passkey" } }
+        identities: { type: array, items: { $ref: "#/components/schemas/Identity" } }
+        project: { description: The host project's data from its Export hook }

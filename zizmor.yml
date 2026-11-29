@@ -1,0 +1,2 @@
+# zizmor configuration (run by the prek hook on .github/workflows).
+rules: {}

@@ -1,0 +1,113 @@
+{
+  "units": {
+    "minute": "{n} minuto",
+    "minutes": "{n} minuti",
+    "hour": "{n} ora",
+    "hours": "{n} ore",
+    "day": "{n} giorno",
+    "days": "{n} giorni"
+  },
+  "greeting": "Ciao,",
+  "footer": "Ricevi questa email in seguito a un'azione sul tuo account {{.Product}}.",
+  "messages": {
+    "verify_email": {
+      "subject": "Conferma il tuo indirizzo email per {{.Product}}",
+      "intro": [
+        "Grazie per la registrazione a {{.Product}}. Conferma il tuo indirizzo email per attivare il tuo account."
+      ],
+      "action": "Conferma indirizzo email",
+      "outro": [
+        "Il link è valido per {{.ValidFor}}.",
+        "Se non hai creato un account, puoi ignorare questa email. L'account non confermato verrà eliminato automaticamente."
+      ]
+    },
+    "account_exists": {
+      "subject": "Tentativo di registrazione con il tuo account {{.Product}}",
+      "intro": [
+        "Qualcuno ha provato a creare un account {{.Product}} con questo indirizzo email. Esiste già un account per questo indirizzo."
+      ],
+      "action": "Accedi",
+      "outro": [
+        "Se hai dimenticato la password, puoi reimpostarla dalla pagina di accesso.",
+        "Se non hai fatto tu questa richiesta, puoi ignorare questa email. Il tuo account non è stato modificato."
+      ]
+    },
+    "password_reset": {
+      "subject": "Reimposta la tua password di {{.Product}}",
+      "intro": [
+        "Abbiamo ricevuto una richiesta di reimpostazione della password del tuo account."
+      ],
+      "action": "Scegli una nuova password",
+      "outro": [
+        "Il link è valido per {{.ValidFor}} e può essere usato una sola volta. La reimpostazione ti disconnette da tutti i dispositivi.",
+        "Se non hai richiesto la reimpostazione, puoi ignorare questa email. La tua password resta invariata."
+      ]
+    },
+    "password_changed": {
+      "subject": "La tua password di {{.Product}} è stata modificata",
+      "intro": [
+        "La password del tuo account è appena stata modificata."
+      ],
+      "action": "Reimposta password",
+      "outro": [
+        "Se la modifica l'hai fatta tu, non devi fare altro.",
+        "Altrimenti reimposta subito la password."
+      ]
+    },
+    "email_change_verify": {
+      "subject": "Conferma il tuo nuovo indirizzo email per {{.Product}}",
+      "intro": [
+        "Hai chiesto di cambiare l'indirizzo email del tuo account {{.Product}} in {{.NewEmail}}. Conferma questo indirizzo."
+      ],
+      "action": "Conferma nuovo indirizzo",
+      "outro": [
+        "Il link è valido per {{.ValidFor}}. Fino alla conferma il tuo account mantiene l'indirizzo attuale.",
+        "Se non hai fatto questa richiesta, puoi ignorare questa email."
+      ]
+    },
+    "email_change_notice": {
+      "subject": "L'indirizzo email del tuo account {{.Product}} è stato modificato",
+      "intro": [
+        "L'indirizzo email del tuo account è stato cambiato da {{.Email}} a {{.NewEmail}}."
+      ],
+      "action": "Annulla la modifica",
+      "outro": [
+        "Se la modifica l'hai fatta tu, non devi fare altro.",
+        "Altrimenti usa il link per ripristinare il tuo indirizzo precedente. È valido per {{.ValidFor}} e disconnette tutti i dispositivi."
+      ]
+    },
+    "deletion_scheduled": {
+      "subject": "Il tuo account {{.Product}} verrà eliminato",
+      "intro": [
+        "Abbiamo ricevuto la tua richiesta di eliminazione dell'account. Il tuo account è ora bloccato e verrà eliminato definitivamente il {{.Date}}."
+      ],
+      "action": "Annulla l'eliminazione",
+      "outro": [
+        "Fino ad allora puoi annullare l'eliminazione con questo link o accedendo di nuovo.",
+        "Se non hai fatto questa richiesta, annulla l'eliminazione e cambia la password."
+      ]
+    },
+    "deletion_completed": {
+      "subject": "Il tuo account {{.Product}} è stato eliminato",
+      "intro": [
+        "Il tuo account e i dati associati sono stati eliminati definitivamente."
+      ],
+      "action": "",
+      "outro": [
+        "Grazie per aver usato {{.Product}}."
+      ]
+    },
+    "email_reverted": {
+      "subject": "L’indirizzo email del tuo account {{.Product}} è stato ripristinato",
+      "intro": [
+        "L’indirizzo email del tuo account è stato riportato a {{.Email}}. {{.NewEmail}} non è più collegato al tuo account.",
+        "Per proteggere il tuo account abbiamo disconnesso tutti i dispositivi e rimosso la password, insieme alle passkey, all’autenticazione a due fattori e ai provider di accesso aggiunti dopo la richiesta di modifica."
+      ],
+      "action": "Imposta una nuova password",
+      "outro": [
+        "Il link è valido per {{.ValidFor}}. Se è scaduto, usa «Password dimenticata» nella pagina di accesso.",
+        "Se non hai annullato tu la modifica, imposta subito una nuova password e controlla il tuo account."
+      ]
+    }
+  }
+}

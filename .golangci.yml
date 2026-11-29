@@ -1,0 +1,49 @@
+version: "2"
+
+formatters:
+  enable: [gofmt, goimports]
+  settings:
+    goimports:
+      local-prefixes: [github.com/johnnycube/authkit]
+  exclusions:
+    generated: lax
+
+linters:
+  default: standard
+  enable:
+    - misspell
+    - unconvert
+    - unparam
+    - gosec
+    - errorlint
+    - gocognit
+    - funlen
+    - dupl
+    - bodyclose
+    - noctx
+  settings:
+    gocognit:
+      min-complexity: 15
+    funlen:
+      lines: 60
+      statements: 40
+    dupl:
+      threshold: 120
+    errcheck:
+      # Fire-and-forget writes to response writers.
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+  exclusions:
+    generated: lax
+    rules:
+      # Tests use fixed credentials, temp files and local URLs by design.
+      - path: _test\.go
+        linters:
+          - gosec
+          - funlen
+          - gocognit
+          - dupl
+          - noctx
+          - bodyclose
