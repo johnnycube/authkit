@@ -154,7 +154,7 @@ check: lint test cover audit build api-compat client-check client-integration ##
 # One version for both parts: the Go tag vX.Y.Z is the source, @johnnycube/authkit-client is released as X.Y.Z.
 #   1. add the `## [X.Y.Z] - date` section to CHANGELOG.md
 #   2. make version V=vX.Y.Z      # writes X.Y.Z into client/package.json, its lockfile and api/openapi.yaml
-#   3. commit, then make release V=vX.Y.Z; pushing the tag runs .github/workflows/release.yml (signed tarball on the
+#   3. commit, then make release V=vX.Y.Z; pushing the tag runs .github/workflows/ci.yml (signed tarball on the
 #      GitHub release)
 # client/scripts/release-check.mjs (part of client-check) fails when the client version, the OpenAPI info.version,
 # the newest CHANGELOG release and, on a tagged commit, the tag disagree.

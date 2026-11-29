@@ -1,6 +1,6 @@
 # authkit
 
-[![check](https://github.com/johnnycube/authkit/actions/workflows/check.yml/badge.svg)](https://github.com/johnnycube/authkit/actions/workflows/check.yml)
+[![ci](https://github.com/johnnycube/authkit/actions/workflows/ci.yml/badge.svg)](https://github.com/johnnycube/authkit/actions/workflows/ci.yml)
 [![codeql](https://github.com/johnnycube/authkit/actions/workflows/codeql.yml/badge.svg)](https://github.com/johnnycube/authkit/actions/workflows/codeql.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/johnnycube/authkit.svg)](https://pkg.go.dev/github.com/johnnycube/authkit)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -372,12 +372,12 @@ npm install https://github.com/johnnycube/authkit/releases/download/v0.1.0/johnn
 }
 ```
 
-Verify a downloaded tarball: the signature ties it to this repository's release workflow, the attestation to the
-commit it was built from.
+Verify a downloaded tarball: the signature ties it to this repository's CI workflow (`release.yml` up to v0.1.0,
+`ci.yml` after), the attestation to the commit it was built from.
 
 ```sh
 cosign verify-blob --bundle johnnycube-authkit-client-0.1.0.tgz.sigstore.json \
-  --certificate-identity-regexp '^https://github.com/johnnycube/authkit/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-identity-regexp '^https://github.com/johnnycube/authkit/\.github/workflows/(ci|release)\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   johnnycube-authkit-client-0.1.0.tgz
 gh attestation verify johnnycube-authkit-client-0.1.0.tgz -R johnnycube/authkit
