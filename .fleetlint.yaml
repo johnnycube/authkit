@@ -8,7 +8,7 @@ facts:
   visibility: public   # published as a public project
   artifacts:   # what the release publishes; the Go module itself is served by proxy.golang.org from the tag
     - kind: release-files
-      workflows: [.github/workflows/release.yml]
+      workflows: [.github/workflows/ci.yml]
 scopes:   # each directory is checked as a project of the stacks listed
   - path: .
     stacks: [go]

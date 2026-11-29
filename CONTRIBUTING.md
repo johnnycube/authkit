@@ -58,5 +58,5 @@ fleetlint.
 
 The maintainer releases with `make version V=vX.Y.Z` (client and OpenAPI versions in lockstep), a CHANGELOG
 section and `make release V=vX.Y.Z`, which runs `make check` and creates a signed tag. Pushing the tag runs
-`.github/workflows/release.yml`, which builds, signs and attaches the client tarball and creates the GitHub
-release. Releases are immutable.
+`.github/workflows/ci.yml`: its check jobs run first, then the release job signs and attaches the client tarball
+packed by check and creates the GitHub release. Releases are immutable.
