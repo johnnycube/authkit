@@ -26,7 +26,9 @@ export class Transport {
   private csrfPending: Promise<string> | undefined;
 
   constructor(opts: TransportOptions) {
-    this.baseUrl = opts.baseUrl.replace(/\/+$/, "");
+    let base = opts.baseUrl;
+    while (base.endsWith("/")) base = base.slice(0, -1); // a loop, not /\/+$/: no backtracking on long inputs
+    this.baseUrl = base;
     // Bound so window.fetch keeps its receiver.
     this.fetchImpl = opts.fetch ?? ((input, init) => globalThis.fetch(input, init));
     this.onUnauthorized = opts.onUnauthorized;
