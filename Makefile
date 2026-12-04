@@ -35,7 +35,7 @@ GO_LICENSES_VERSION ?= v2.0.1
 # renovate: datasource=go depName=github.com/sqlc-dev/sqlc
 SQLC_VERSION        ?= v1.31.1
 # renovate: datasource=go depName=golang.org/x/exp
-GORELEASE_VERSION   ?= v0.0.0-20261128033645-f63ec7c7eed0
+GORELEASE_VERSION   ?= v0.0.0-20261201173642-769317750722
 # renovate: datasource=go depName=github.com/go-gremlins/gremlins
 GREMLINS_VERSION    ?= v0.6.0
 # Mutation efficacy floor for the pure packages (token 100 %, secretbox 78 %, ratelimit 80 % today).
