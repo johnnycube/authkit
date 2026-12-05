@@ -39,7 +39,7 @@ jobs:
           --health-cmd "pg_isready -U authkit" --health-interval 2s --health-timeout 5s --health-retries 30
       # Same image and flags as mail/smtp_test.go, set through Mailpit's MP_* variables.
       mailpit:
-        image: docker.io/axllent/mailpit:v1.34@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+        image: docker.io/axllent/mailpit:v1.34@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
         env:
           MP_SMTP_TLS_CERT: sans:localhost
           MP_SMTP_TLS_KEY: sans:localhost
@@ -57,7 +57,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: ${{ !startsWith(github.ref, 'refs/tags/') }}   # release builds never restore a cache other runs wrote
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: client/.nvmrc
           package-manager-cache: false
