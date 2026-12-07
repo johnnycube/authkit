@@ -42,7 +42,7 @@ GREMLINS_VERSION    ?= v0.6.0
 MUTATION_MIN ?= 75
 MUTATE_PKGS  ?= ./internal/token ./internal/secretbox ./ratelimit
 # renovate: datasource=go depName=github.com/oasdiff/oasdiff
-OASDIFF_VERSION     ?= v1.41.0
+OASDIFF_VERSION     ?= v1.42.0
 # renovate: datasource=go depName=github.com/zricethezav/gitleaks/v8
 GITLEAKS_VERSION    ?= v8.30.1
 # renovate: datasource=go depName=github.com/fleetlint/fleetlint
