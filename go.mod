@@ -2,7 +2,7 @@ module github.com/johnnycube/authkit
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/alexedwards/argon2id v1.0.0
