@@ -54,13 +54,13 @@
     "altcha": "^3.7.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
+    "@biomejs/biome": "2.6.10",
     "@types/node": "26.6.11",
     "@vitest/coverage-v8": "5.1.2",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "fetch-cookie": "3.2.0",
-    "knip": "6.49.0",
+    "knip": "6.54.0",
     "license-checker-rseidelsohn": "5.0.1",
     "openapi-typescript": "7.13.0",
     "tough-cookie": "6.1.0",
