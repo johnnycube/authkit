@@ -61,6 +61,7 @@
       ],
       "action": "Confirm new address",
       "outro": [
+        "You need to be signed in to your {{.Product}} account to confirm. Until then, sign in with your current address.",
         "The link is valid for {{.ValidFor}}. Until you confirm, your account keeps its current address.",
         "If you did not request this, you can ignore this email."
       ]
@@ -74,6 +75,17 @@
       "outro": [
         "If you made this change, there is nothing else to do.",
         "If you did not, use the link to restore your previous address. It is valid for {{.ValidFor}} and signs out all devices."
+      ]
+    },
+    "email_changed_back": {
+      "subject": "The email address of your {{.Product}} account was changed",
+      "intro": [
+        "The email address of your account was changed from {{.Email}} back to {{.NewEmail}}."
+      ],
+      "action": "",
+      "outro": [
+        "If you made this change, there is nothing else to do.",
+        "The account used {{.NewEmail}} before, so this email has no link to undo the change. If you did not make it, sign in with that address and change your password."
       ]
     },
     "deletion_scheduled": {

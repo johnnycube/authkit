@@ -23,13 +23,14 @@ one database, no token juggling, and security defaults that are hard to get righ
 ## Features
 
 - **Sign-in methods**: email and password (argon2id), passkeys (passwordless and as second factor, conditional UI),
-  TOTP with recovery codes, OAuth2 and OpenID Connect providers (GitHub preset; Google and single-tenant Microsoft
-  as OIDC).
+  TOTP with recovery codes, OAuth2 and OpenID Connect providers (GitHub preset; Google as OIDC, single-tenant
+  Microsoft for linking).
 - **Account lifecycle**: email verification, password reset and change, email change with a revert link, session
   list and revocation, sign out everywhere, re-authentication (sudo mode), GDPR export, deletion with a 14-day
   grace period and restore.
 - **Abuse protection**: per-IP rate limits, ALTCHA proof of work after repeated failures, a doubling per-IP delay,
-  bounded password hashing, no account lockout and no account enumeration.
+  bounded password hashing, no account lockout, and forms that do not tell whether an address has an account (with one
+  [limit](#abuse-protection)).
 - **Integration**: middleware for the host's own routes (`RequireUser`, `OptionalUser`), credentialed CORS, CSRF
   and Origin protection, security headers, lifecycle hooks, an observer for metrics, transactional mails in nine
   languages, embedded migrations, background purge jobs.
@@ -40,14 +41,20 @@ one database, no token juggling, and security defaults that are hard to get righ
 ## Security model
 
 - **Sessions** are 256-bit random tokens in a `__Host-` cookie (`HttpOnly`, `Secure`, `SameSite=Lax`), stored as
-  HMAC-SHA256 hashes. They slide for 30 days, end 90 days after login, and are revoked instantly by logout,
-  password changes and email reverts ([ADR 0002](docs/adr/0002-server-side-sessions-over-jwt.md)).
+  HMAC-SHA256 hashes. They slide for 30 days and end 90 days after login. A logout revokes one at once, a password
+  change every other one, and a password reset, sign out everywhere or an email revert all of them
+  ([ADR 0002](docs/adr/0002-server-side-sessions-over-jwt.md)).
 - **Requests** that change state must come from `FRONTEND_ORIGIN` and carry a CSRF token, also on the host's routes
   behind `RequireUser`.
 - **Secrets at rest**: passwords as argon2id, every token as a keyed hash, TOTP secrets encrypted with AES-256-GCM.
 - **Mail links** carry single-use tokens in the URL fragment, so they never reach access logs or `Referer` headers.
 - **Failed logins** escalate to ALTCHA and a per-IP delay instead of locking accounts; second factors escalate per
-  account. Registration, reset and resend answer before doing the work, so timing does not reveal accounts.
+  account. Registration, reset, resend and email change answer before doing the work, so timing does not reveal
+  accounts.
+- **Verifying an address** needs the mailed link and the account's password, so nobody activates a password that
+  somebody else registered for their address ([ADR 0009](docs/adr/0009-verification-needs-the-password.md)).
+- **Sensitive actions** need a re-authentication within 5 minutes; a provider counts only when its ID token shows a
+  new login ([ADR 0010](docs/adr/0010-provider-logins-and-sudo-mode.md)).
 - **Accounts are never linked by email**: OAuth creates accounts only from provider-verified addresses and links
   identities only from a signed-in session ([ADR 0003](docs/adr/0003-explicit-account-linking.md),
   [ADR 0007](docs/adr/0007-oauth-verified-email.md)).
@@ -205,9 +212,9 @@ language, e.g. `/{lang}/verify`) or completely with `Config.Link`:
 
 | Kind | Default path | Page calls |
 |---|---|---|
-| verify | `/verify` | `POST /auth/verify` |
+| verify | `/verify` | asks for the password, then `POST /auth/verify` with token and password |
 | reset | `/reset-password` | `POST /auth/password/reset/confirm` |
-| email_change | `/email-change` | `POST /auth/email/confirm` |
+| email_change | `/email-change` | `POST /auth/email/confirm`, signed in to the account that asked |
 | email_revert | `/email-revert` | `POST /auth/email/revert` |
 | deletion_cancel | `/cancel-deletion` | `POST /auth/deletion/cancel` |
 | login | `/login` | linked from the "account exists" mail |
@@ -223,8 +230,15 @@ language, e.g. `/{lang}/verify`) or completely with `Config.Link`:
    the answer carries `altcha_required: true` and the next attempt needs a payload; see
    [Abuse protection](#abuse-protection).
 4. Sensitive operations answer `403 reauth_required` outside the 5-minute window; call `POST /account/reauth`
-   (password or TOTP), the passkey re-auth ceremony or OAuth with `mode: reauth`, then retry.
-5. Endpoints that hash a password may answer `503 server_busy` with `Retry-After` under load; retry after it.
+   (password or TOTP), the passkey re-auth ceremony or OAuth with `mode: reauth`, then retry. An OAuth login or
+   `mode: reauth` opens the window only when the provider confirms a new login; see [OAuth providers](#oauth-providers).
+5. `POST /auth/verify` answers `401 password_mismatch` when the password is not the account's, for instance because
+   somebody else registered the address last. Nothing is verified and the link stays valid: offer "forgot password",
+   which sets a new password and verifies the address.
+6. `POST /auth/email/confirm` needs a session of the account that asked for the change. On `401 unauthorized` let the
+   user sign in, with the old address, and on `403 wrong_account` with another account; then send the token again, it
+   stays valid. Keep it until then, also when a sign-in leaves the page, and drop it on `invalid_token`.
+7. Endpoints that hash a password may answer `503 server_busy` with `Retry-After` under load; retry after it.
 
 All errors are `{"error": "<code>"}`; [`api/openapi.yaml`](api/openapi.yaml) lists the codes per endpoint.
 
@@ -248,7 +262,8 @@ authkit.Hooks{
 	OnDeletionRequested: func(ctx context.Context, tx pgx.Tx, u authkit.User) error { return nil },
 	OnDeletionCancelled: func(ctx context.Context, tx pgx.Tx, u authkit.User) error { return nil },
 	// In the purge transaction right before the user row is deleted (7-day unverified and 14-day deletion purges).
-	// An error skips this user only; it is retried on the next job run while everyone else is purged.
+	// An error skips this user only; it is retried on the next job run while everyone else is purged. Also runs when an
+	// email revert removes an unverified account from the restored address; an error then fails the revert.
 	OnUserDeleted: func(ctx context.Context, tx pgx.Tx, u authkit.User) error { return nil },
 	// Project data for GET /account/export (GDPR Art. 20), embedded under "project".
 	Export: func(ctx context.Context, u authkit.User) (any, error) { return nil, nil },
@@ -277,15 +292,29 @@ logged and reported, not retried; users recover with "resend verification" or a 
   attempts; a code is accepted once.
 - argon2id (19 MiB per run) is bounded by `MaxConcurrentHashes`; requests wait up to `HashQueueTimeout`, then get
   `503 server_busy`. Unknown accounts run a dummy hash through the same queue.
-- Register, reset and resend answer before doing the account work, so timing does not reveal accounts.
+- Reset and resend each allow 3 mails an hour per address and count only after their ALTCHA was accepted, so nobody
+  uses the limit up for free. Verifying an address allows 10 password attempts per account in 5 minutes.
+- Register, reset, resend and email change answer alike for every address and before doing the account work, so neither
+  the answer nor its time reveals accounts. One way to find out remains: somebody who registers an address and then
+  signs in with the password they chose gets `403 email_not_verified`, but `401 invalid_credentials` if the address
+  already has a verified account. Each try needs an ALTCHA, counts against 10 registrations an hour per IP, and sends
+  a mail to the address.
 
 ### Email change and revert
 
-A change needs sudo mode and a link to the new address (24 h). The link works without a session, but only while
-the account still has the address and security version it was requested under: a password reset, password change
-or logout-all cancels the pending change. The old address gets a 7-day revert link that restores the address,
-signs out everywhere, removes the password and every passkey, TOTP setup and OAuth link added since the change was
-requested, and mails a link to set a new password ([ADR 0006](docs/adr/0006-email-change-and-revert.md)).
+A change needs sudo mode and a link to the new address (24 h). The link works in any browser that is signed in to the
+account ([ADR 0011](docs/adr/0011-email-change-needs-the-session.md)), and only while the account still has the address
+and security version it was requested under: a password reset, password change or logout-all cancels the pending
+change. The old address gets a 7-day revert link, which needs no session; it restores the address, signs out
+everywhere, removes the password and every passkey, TOTP setup and OAuth link added since the change was requested,
+and mails a link to set a new password ([ADR 0006](docs/adr/0006-email-change-and-revert.md)).
+
+If an unverified account has registered the old address meanwhile, the revert deletes it. If a verified account has it,
+the answer is `409 email_in_use` and the link stays valid: the owner gives that account another address and opens the
+link again. An account that moves back by hand to an address with an open revert link keeps the oldest link to it and
+drops the later ones; the address it leaves gets a notice without a link. The kept link still removes everything added
+since the first change, also what the owner added after moving back
+([ADR 0012](docs/adr/0012-protect-the-revert-link.md)).
 
 ### OAuth providers
 
@@ -294,8 +323,16 @@ providers (`AuthURL`, `TokenURL`, `UserInfoURL`, claim names). `authkit.GitHub(i
 which takes the primary address from `/user/emails`. An account is created only from an address the provider
 marks verified; otherwise the callback answers `?error=email_unverified` and the user registers with a password
 and links the provider later ([ADR 0007](docs/adr/0007-oauth-verified-email.md)). Not supported yet: Apple
-(`form_post` callback, rotating JWT client secret) and Microsoft multi-tenant issuers (`{tenantid}`); single-tenant
-Microsoft and Google work as OIDC providers.
+(`form_post` callback, rotating JWT client secret) and Microsoft multi-tenant issuers (`{tenantid}`). Google works as
+an OIDC provider; so does single-tenant Microsoft, but its ID tokens carry no `email_verified`, so users link it to an
+existing account and cannot sign up with it.
+
+Sudo mode through a provider needs proof of a new login there: `mode: reauth` sends `max_age=0` and checks `auth_time`
+in the ID token, and the result page gets `?error=reauth_not_fresh` when it is missing or old. Plain OAuth2 providers
+(GitHub) answer `400 reauth_unsupported`; Google does not support re-authentication; Microsoft sends `auth_time` only
+as an optional claim of the app registration. A login through a provider opens sudo mode by the same test. Users with
+no other sign-in method set a password through "forgot password", sign in with it and can then do everything else
+([ADR 0010](docs/adr/0010-provider-logins-and-sudo-mode.md)).
 
 ### Testing with authkittest
 
@@ -362,13 +399,13 @@ SLSA build provenance and a signed `SHA256SUMS`. Depend on the tarball URL; the 
 hash.
 
 ```sh
-npm install https://github.com/johnnycube/authkit/releases/download/v0.1.0/johnnycube-authkit-client-0.1.0.tgz
+npm install https://github.com/johnnycube/authkit/releases/download/v0.1.1/johnnycube-authkit-client-0.1.1.tgz
 ```
 
 ```jsonc
 // package.json
 "dependencies": {
-  "@johnnycube/authkit-client": "https://github.com/johnnycube/authkit/releases/download/v0.1.0/johnnycube-authkit-client-0.1.0.tgz"
+  "@johnnycube/authkit-client": "https://github.com/johnnycube/authkit/releases/download/v0.1.1/johnnycube-authkit-client-0.1.1.tgz"
 }
 ```
 
@@ -376,11 +413,11 @@ Verify a downloaded tarball: the signature ties it to this repository's CI workf
 `ci.yml` after), the attestation to the commit it was built from.
 
 ```sh
-cosign verify-blob --bundle johnnycube-authkit-client-0.1.0.tgz.sigstore.json \
+cosign verify-blob --bundle johnnycube-authkit-client-0.1.1.tgz.sigstore.json \
   --certificate-identity-regexp '^https://github.com/johnnycube/authkit/\.github/workflows/(ci|release)\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  johnnycube-authkit-client-0.1.0.tgz
-gh attestation verify johnnycube-authkit-client-0.1.0.tgz -R johnnycube/authkit
+  johnnycube-authkit-client-0.1.1.tgz
+gh attestation verify johnnycube-authkit-client-0.1.1.tgz -R johnnycube/authkit
 ```
 
 The Go module and the client share one version (the tag): pair `@johnnycube/authkit-client` X.Y.Z with
@@ -456,7 +493,8 @@ await auth.withReauth(() => auth.requestDeletion(), () => auth.reauth({ password
   in plain JS (`get()`, `refresh()`). Its state is `{ status: "unknown" | "signed_in" | "signed_out", account }`;
   the first subscription in a browser loads `GET /account`, a successful login sets it from the response (which
   carries the full account), account changes refresh it, `signIn(account)` sets it by hand, logout, deletion,
-  password reset, email revert and a 401 from `/account/*` clear it.
+  password reset and email revert clear it. After a 401 from an endpoint that needs a session the client asks
+  `GET /account` once and clears the store if that answers 401 too; with any other answer, or none, the state stays.
 - **ALTCHA**: `auth.solveAltcha()` fetches a challenge and solves it (main thread, or Web Workers with
   `{ createWorker }`); the solver loads lazily, or import it from `@johnnycube/authkit-client/altcha`. With the widget,
   use `<altcha-widget challenge={auth.altchaChallengeUrl}>` and take `detail.payload` from its `verified` event.
@@ -525,22 +563,39 @@ export const session = auth.session; // a Svelte store; loads on first use in th
 ---
 // src/pages/verify.astro: the page the verification mail links to (#token=...)
 ---
-<p id="status">Verifying…</p>
+<form id="verify">
+  <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
+  <button>Confirm address</button>
+</form>
+<p id="status" role="status"></p>
+<a id="forgot" href="/forgot-password" hidden>Forgot password</a>
 <script>
   import { createAuthClient, readLinkToken, clearLinkToken, isAuthkitError } from "@johnnycube/authkit-client";
 
   const auth = createAuthClient({ baseUrl: import.meta.env.PUBLIC_API_BASE });
+  const form = document.querySelector<HTMLFormElement>("#verify")!;
+  const forgot = document.getElementById("forgot")!;
   const status = document.getElementById("status")!;
-  const token = readLinkToken();
+  const token = readLinkToken() ?? "";
   clearLinkToken();
-  if (!token) {
-    status.textContent = "This link is incomplete.";
-  } else {
-    auth.verifyEmail(token).then(
-      () => (status.textContent = "Address confirmed. You can sign in now."),
-      (e) => (status.textContent = isAuthkitError(e, "invalid_token") ? "This link has expired." : "Please try again."),
-    );
-  }
+  form.hidden = token === "";
+  status.textContent = token === "" ? "This link is incomplete." : "";
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const password = String(new FormData(form).get("password"));
+    try {
+      await auth.verifyEmail({ token, password });
+      form.hidden = forgot.hidden = true;
+      status.textContent = "Address confirmed. You can sign in now.";
+    } catch (e) {
+      // Not the account's password: "forgot password" sets a new one and confirms the address as well.
+      forgot.hidden = !isAuthkitError(e, "password_mismatch");
+      if (!forgot.hidden) status.textContent = "That is not the password of this account.";
+      else if (isAuthkitError(e, "invalid_token")) status.textContent = "This link has expired.";
+      else status.textContent = "Please try again.";
+    }
+  });
 </script>
 ```
 

@@ -18,7 +18,7 @@ func (a *Auth) handleDeletionRequest(w http.ResponseWriter, r *http.Request, p *
 	ctx := r.Context()
 	now := a.now()
 	var tok string
-	err := a.inTx(ctx, func(q *db.Queries, tx pgx.Tx) error {
+	err := a.inUserTx(ctx, p.user, func(q *db.Queries, tx pgx.Tx) error {
 		if _, err := q.RequestDeletion(ctx, db.RequestDeletionParams{ID: p.user.ID, Now: now}); err != nil {
 			return err
 		}
@@ -37,7 +37,7 @@ func (a *Auth) handleDeletionRequest(w http.ResponseWriter, r *http.Request, p *
 		return nil
 	})
 	if err != nil {
-		a.internalError(w, r, err)
+		a.sessionError(w, r, err)
 		return
 	}
 	at := now.Add(a.cfg.DeletionGrace)

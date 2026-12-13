@@ -123,12 +123,13 @@ sqlc-check: ## fail if the committed sqlc output drifted
 	sqlc diff
 
 # The exported Go API and the HTTP contract (api/openapi.yaml, which the TS client and the frontends depend on) are
-# compared with the previous release tag: gorelease for Go, oasdiff for breaking HTTP changes.
+# compared with the previous release tag: gorelease for Go, oasdiff for breaking HTTP changes. An intended HTTP break
+# that CHANGELOG.md lists gets a line in api/accepted-breaks.txt; empty the file after the release.
 api-compat: ## Go API and OpenAPI compatibility against the previous release tag (skipped before the first tag)
 	base=$$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
 	if [ -z "$$base" ]; then echo "no release tag yet: api-compat skipped"; exit 0; fi
 	gorelease -base="$$base"
-	oasdiff breaking --fail-on ERR <(git show "$$base:api/openapi.yaml") api/openapi.yaml
+	oasdiff breaking --fail-on ERR --err-ignore api/accepted-breaks.txt <(git show "$$base:api/openapi.yaml") api/openapi.yaml
 
 check-fast: ## before every commit (< 30 s, unit tests only)
 	golangci-lint fmt --diff

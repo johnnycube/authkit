@@ -1,6 +1,6 @@
 # 6. Email change, recovery and revert
 
-Date: 2026-11-29 · Status: accepted
+Date: 2026-11-29 · Status: accepted, refined by ADR 0011 and ADR 0012
 
 ## Context
 

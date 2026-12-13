@@ -74,8 +74,11 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Confirm the address with the token from the verification mail
-     * @description Does not sign in; the user logs in afterwards.
+     * Confirm the address with the token from the verification mail and the account's password
+     * @description Does not sign in; the user logs in afterwards. The address is verified only when the password is the one the
+     *     account was registered with, so that a link never activates a password somebody else chose. After
+     *     `password_mismatch` nothing is verified and the token stays usable; offer "forgot password", which sets a
+     *     new password and verifies the address. At most 10 attempts per account in 5 minutes.
      */
     post: operations["verifyEmail"];
     delete?: never;
@@ -163,7 +166,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Start a passkey assertion as second factor */
+    /** Start a passkey assertion as second factor (user verification required) */
     post: operations["loginPasskeyBegin"];
     delete?: never;
     options?: never;
@@ -308,9 +311,12 @@ export interface paths {
     put?: never;
     /**
      * Confirm the new address with the token sent to it
-     * @description Switches the address and mails the old one a revert link valid for 7 days. Works without a session, but
-     *     only while the account still has the address and security version the change was requested under: a
-     *     password reset, password change or logout-all in between makes the token `invalid_token`.
+     * @description Switches the address and mails the old one a revert link valid for 7 days. Needs a session of the account
+     *     that requested the change, in any browser and without sudo mode. Without one the answer is
+     *     `401 unauthorized`, with a session of another account `403 wrong_account`; the token stays usable in both
+     *     cases, so the page can let the user sign in and then send it again. It only counts while the account still
+     *     has the address and security version the change was requested under: a password reset, password change or
+     *     logout-all in between makes the token `invalid_token`.
      */
     post: operations["confirmEmailChange"];
     delete?: never;
@@ -332,7 +338,9 @@ export interface paths {
      * Restore the previous address with the token sent to it
      * @description Hands the account back to the old mailbox: restores the address, revokes every session, removes the
      *     password and every passkey, TOTP setup and linked identity added since the change was requested, and mails
-     *     the restored address a link to set a new password (1 h; "forgot password" works afterwards).
+     *     the restored address a link to set a new password (1 h; "forgot password" works afterwards). An unverified
+     *     account that holds the address is deleted; a verified one keeps it, and the answer is `409 email_in_use`. A
+     *     refused or failed call does not use the token up.
      */
     post: operations["revertEmailChange"];
     delete?: never;
@@ -390,7 +398,9 @@ export interface paths {
      *     redirects to `/auth/oauth/{provider}/callback`, which redirects to the frontend's OAuth result page.
      *     - `login`: sign in or create an account; never links to an existing account by email.
      *     - `link`: add the identity to the signed-in account (session and sudo mode required).
-     *     - `reauth`: refresh sudo mode with an identity already linked to the signed-in account.
+     *     - `reauth`: refresh sudo mode with an identity already linked to the signed-in account. Asks the provider
+     *       for a new login (`max_age=0`) and checks its time in the ID token, so it needs an OpenID Connect provider
+     *       that sends `auth_time`; a plain OAuth 2.0 provider answers `reauth_unsupported`.
      */
     post: operations["startOAuth"];
     delete?: never;
@@ -518,7 +528,8 @@ export interface paths {
     put?: never;
     /**
      * Mail a confirmation link to a new address (sudo)
-     * @description Always 202 for a valid, different address; a taken address gets no mail.
+     * @description Always 202 for a valid, different address; a taken address gets no mail. The account work runs after the
+     *     response.
      */
     post: operations["requestEmailChange"];
     delete?: never;
@@ -990,7 +1001,7 @@ export interface components {
         "application/json": components["schemas"]["Error"];
       };
     };
-    /** @description Refused (csrf_failed, origin_forbidden, reauth_required, altcha_*) */
+    /** @description Refused (csrf_failed, origin_forbidden, reauth_required, wrong_account, altcha_*) */
     Forbidden: {
       headers: {
         [name: string]: unknown;
@@ -1166,7 +1177,14 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody: components["requestBodies"]["Token"];
+    requestBody: {
+      content: {
+        "application/json": {
+          token: components["schemas"]["MailToken"];
+          password: string;
+        };
+      };
+    };
     responses: {
       /** @description Verified */
       204: {
@@ -1175,9 +1193,12 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description invalid_token */
+      /** @description password_required, invalid_token */
       400: components["responses"]["BadRequest"];
+      /** @description password_mismatch */
+      401: components["responses"]["Unauthorized"];
       429: components["responses"]["RateLimited"];
+      503: components["responses"]["Busy"];
     };
   };
   resendVerification: {
@@ -1465,6 +1486,9 @@ export interface operations {
       };
       /** @description invalid_token */
       400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      /** @description wrong_account */
+      403: components["responses"]["Forbidden"];
       /** @description email_in_use */
       409: components["responses"]["Conflict"];
       429: components["responses"]["RateLimited"];
@@ -1570,7 +1594,7 @@ export interface operations {
           };
         };
       };
-      /** @description invalid_mode */
+      /** @description invalid_mode, reauth_unsupported */
       400: components["responses"]["BadRequest"];
       /** @description unauthorized (link, reauth) */
       401: components["responses"]["Unauthorized"];
@@ -1600,7 +1624,8 @@ export interface operations {
        * @description Redirect to the frontend's OAuth result page with `?status=` (`ok`, `mfa_required`, `restore_required`,
        *     `verification_required`, `linked`, `reauthenticated`) or `?error=` (`state_invalid`, `access_denied`,
        *     `provider_error`, `email_required`, `email_unverified`, `account_exists`, `identity_in_use`,
-       *     `identity_mismatch`). `email_unverified`: the provider does not vouch for the address, so no account is
+       *     `identity_mismatch`, `reauth_not_fresh`). `reauth_not_fresh`: the provider did not confirm a new login,
+       *     so sudo mode stays closed. `email_unverified`: the provider does not vouch for the address, so no account is
        *     created; the user registers with a password and links the provider later. For `mfa_required` and
        *     `restore_required` the frontend continues with the pending-login endpoints.
        */

@@ -44,8 +44,10 @@ func (q *Queries) ConsumeEmailToken(ctx context.Context, arg ConsumeEmailTokenPa
 
 const createEmailToken = `-- name: CreateEmailToken :exec
 INSERT INTO authkit.email_tokens (token_hash, user_id, purpose, email, created_at, expires_at, security_version, previous_email, change_requested_at)
-SELECT $1, u.id, $2, $3, $4::timestamptz, $5::timestamptz, u.security_version, u.email,
-       $6::timestamptz
+SELECT $1, u.id, $2, $3,
+       GREATEST($4::timestamptz, (SELECT max(t.created_at) + interval '1 microsecond' FROM authkit.email_tokens t
+                                             WHERE t.user_id = u.id AND t.purpose = $2)),
+       $5::timestamptz, u.security_version, u.email, $6::timestamptz
 FROM authkit.users u WHERE u.id = $7
 `
 
@@ -59,7 +61,8 @@ type CreateEmailTokenParams struct {
 	UserID            uuid.UUID
 }
 
-// The token records the account's address and security version at issue time.
+// The token records the account's address and security version at issue time. created_at orders the user's tokens of a
+// purpose by issue, also when the clocks of two replicas disagree; expires_at follows the clock alone.
 func (q *Queries) CreateEmailToken(ctx context.Context, arg CreateEmailTokenParams) error {
 	_, err := q.db.Exec(ctx, createEmailToken,
 		arg.TokenHash,
@@ -95,6 +98,29 @@ func (q *Queries) CreateFlow(ctx context.Context, arg CreateFlowParams) error {
 		arg.Data,
 		arg.Now,
 		arg.ExpiresAt,
+	)
+	return err
+}
+
+const deleteEmailTokensSince = `-- name: DeleteEmailTokensSince :exec
+DELETE FROM authkit.email_tokens
+WHERE user_id = $1 AND purpose = $2 AND created_at >= $3::timestamptz AND token_hash <> $4
+`
+
+type DeleteEmailTokensSinceParams struct {
+	UserID  uuid.UUID
+	Purpose string
+	Since   time.Time
+	Keep    []byte
+}
+
+// Deletes the user's tokens of purpose issued since the token keep, but not keep itself.
+func (q *Queries) DeleteEmailTokensSince(ctx context.Context, arg DeleteEmailTokensSinceParams) error {
+	_, err := q.db.Exec(ctx, deleteEmailTokensSince,
+		arg.UserID,
+		arg.Purpose,
+		arg.Since,
+		arg.Keep,
 	)
 	return err
 }
@@ -163,21 +189,6 @@ func (q *Queries) DeleteUserEmailTokens(ctx context.Context, arg DeleteUserEmail
 	return err
 }
 
-const deleteUserEmailTokensCreatedAfter = `-- name: DeleteUserEmailTokensCreatedAfter :exec
-DELETE FROM authkit.email_tokens WHERE user_id = $1 AND purpose = $2 AND created_at >= $3::timestamptz
-`
-
-type DeleteUserEmailTokensCreatedAfterParams struct {
-	UserID  uuid.UUID
-	Purpose string
-	After   time.Time
-}
-
-func (q *Queries) DeleteUserEmailTokensCreatedAfter(ctx context.Context, arg DeleteUserEmailTokensCreatedAfterParams) error {
-	_, err := q.db.Exec(ctx, deleteUserEmailTokensCreatedAfter, arg.UserID, arg.Purpose, arg.After)
-	return err
-}
-
 const deleteUserFlows = `-- name: DeleteUserFlows :exec
 DELETE FROM authkit.flows WHERE user_id = $1
 `
@@ -208,6 +219,43 @@ func (q *Queries) GetFlow(ctx context.Context, arg GetFlowParams) (AuthkitFlow, 
 		&i.Attempts,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const getOldestEmailTokenFor = `-- name: GetOldestEmailTokenFor :one
+SELECT token_hash, user_id, purpose, email, created_at, expires_at, used_at, security_version, previous_email, change_requested_at FROM authkit.email_tokens
+WHERE user_id = $1 AND purpose = $2 AND email = $3 AND used_at IS NULL AND expires_at > $4::timestamptz
+ORDER BY created_at LIMIT 1
+`
+
+type GetOldestEmailTokenForParams struct {
+	UserID  uuid.UUID
+	Purpose string
+	Email   string
+	Now     time.Time
+}
+
+// The user's oldest open token of purpose for an address.
+func (q *Queries) GetOldestEmailTokenFor(ctx context.Context, arg GetOldestEmailTokenForParams) (AuthkitEmailToken, error) {
+	row := q.db.QueryRow(ctx, getOldestEmailTokenFor,
+		arg.UserID,
+		arg.Purpose,
+		arg.Email,
+		arg.Now,
+	)
+	var i AuthkitEmailToken
+	err := row.Scan(
+		&i.TokenHash,
+		&i.UserID,
+		&i.Purpose,
+		&i.Email,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.SecurityVersion,
+		&i.PreviousEmail,
+		&i.ChangeRequestedAt,
 	)
 	return i, err
 }

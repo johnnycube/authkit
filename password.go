@@ -18,7 +18,7 @@ func (a *Auth) handleResetRequest(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if !a.allow(w, r, ruleMailIP, a.ipKey(r)) || !a.allow(w, r, ruleMailAccount, accountKey(req.Email)) || !a.requireAltcha(w, r, req.Altcha) {
+	if !a.allowMail(w, r, req, purposeReset) {
 		return
 	}
 	if email, ok := normalizeEmail(req.Email); ok {
@@ -61,7 +61,7 @@ func (a *Auth) handleResetConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Only a live token earns an argon2id run; junk tokens cost a lookup.
-	if !a.peekToken(w, r, req.Token, purposeReset) {
+	if _, ok := a.peekToken(w, r, req.Token, purposeReset); !ok {
 		return
 	}
 	ctx := r.Context()
@@ -75,7 +75,7 @@ func (a *Auth) handleResetConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := a.resetPassword(ctx, t, hash)
-	if errors.Is(err, errStaleToken) {
+	if errors.Is(err, errStaleToken) || errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusBadRequest, "invalid_token")
 		return
 	}
@@ -94,7 +94,7 @@ func (a *Auth) resetPassword(ctx context.Context, t db.AuthkitEmailToken, hash s
 	var u db.AuthkitUser
 	err := a.inTx(ctx, func(q *db.Queries, _ pgx.Tx) error {
 		var err error
-		if u, err = q.GetUserByID(ctx, t.UserID); err != nil {
+		if u, err = q.LockUser(ctx, t.UserID); err != nil {
 			return err
 		}
 		if u.Email != t.Email {
@@ -201,7 +201,7 @@ func (a *Auth) handlePasswordChange(w http.ResponseWriter, r *http.Request, p *p
 		a.hashError(w, r, err)
 		return
 	}
-	err = a.inTx(ctx, func(q *db.Queries, _ pgx.Tx) error {
+	err = a.inUserTx(ctx, p.user, func(q *db.Queries, _ pgx.Tx) error {
 		now := a.now()
 		if err := q.UpdateUserPassword(ctx, db.UpdateUserPasswordParams{ID: p.user.ID, PasswordHash: &hash, Now: now}); err != nil {
 			return err
@@ -214,6 +214,11 @@ func (a *Auth) handlePasswordChange(w http.ResponseWriter, r *http.Request, p *p
 		}
 		return q.DeleteUserSessionsExcept(ctx, db.DeleteUserSessionsExceptParams{UserID: p.user.ID, KeepID: p.session.ID})
 	})
+	if errors.Is(err, errStaleUser) {
+		a.audit(ctx, "password_change_failed", p.user.ID)
+		writeError(w, http.StatusUnauthorized, "invalid_credentials")
+		return
+	}
 	if err != nil {
 		a.internalError(w, r, err)
 		return

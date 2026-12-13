@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/jackc/pgx/v5"
 
@@ -35,6 +36,8 @@ const (
 type pendingData struct {
 	Stage    string                `json:"stage"`
 	Method   string                `json:"method"`
+	Sudo     bool                  `json:"sudo"`
+	Version  int64                 `json:"version"` // security version when the first factor was checked
 	WebAuthn *webauthn.SessionData `json:"webauthn,omitempty"`
 }
 
@@ -122,7 +125,7 @@ func (a *Auth) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "email_not_verified")
 		return
 	}
-	a.respondLogin(w, r, u, "password", false)
+	a.respondLogin(w, r, u, "password", false, true, "invalid_credentials")
 }
 
 // loginGate applies the per-IP bucket and backoff, then demands an ALTCHA once failures pile up.
@@ -147,8 +150,14 @@ func (a *Auth) loginGate(w http.ResponseWriter, r *http.Request, ip, acct, altch
 	return !need || a.requireAltcha(w, r, altchaPayload)
 }
 
-func (a *Auth) respondLogin(w http.ResponseWriter, r *http.Request, u db.AuthkitUser, method string, mfaDone bool) {
-	resp, err := a.proceed(r.Context(), w, r, u, method, mfaDone)
+// respondLogin answers with proceed's result, or with 401 and the code stale if the credentials were replaced meanwhile.
+func (a *Auth) respondLogin(w http.ResponseWriter, r *http.Request, u db.AuthkitUser, method string, mfaDone, sudo bool, stale string) {
+	resp, err := a.proceed(r.Context(), w, r, u, method, mfaDone, sudo)
+	if errors.Is(err, errStaleUser) {
+		a.audit(r.Context(), "login_failed", u.ID)
+		writeJSON(w, http.StatusUnauthorized, loginFailure{Error: stale})
+		return
+	}
 	if err != nil {
 		a.internalError(w, r, err)
 		return
@@ -156,8 +165,9 @@ func (a *Auth) respondLogin(w http.ResponseWriter, r *http.Request, u db.Authkit
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// proceed takes a user past the first factor: second factor, restore offer or session.
-func (a *Auth) proceed(ctx context.Context, w http.ResponseWriter, r *http.Request, u db.AuthkitUser, method string, mfaDone bool) (loginResponse, error) {
+// proceed takes a user past the first factor: second factor, restore offer or session. sudo says whether a factor
+// was checked just now, which a provider's older login session does not show.
+func (a *Auth) proceed(ctx context.Context, w http.ResponseWriter, r *http.Request, u db.AuthkitUser, method string, mfaDone, sudo bool) (loginResponse, error) {
 	if !mfaDone {
 		methods, err := a.mfaMethods(ctx, u)
 		if err != nil {
@@ -169,9 +179,9 @@ func (a *Auth) proceed(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	}
 	if u.DeletionRequestedAt != nil {
 		at := u.DeletionRequestedAt.Add(a.cfg.DeletionGrace)
-		return loginResponse{Status: "restore_required", DeletionScheduledFor: &at}, a.startPending(ctx, w, u, pendingData{Stage: stageRestore, Method: method})
+		return loginResponse{Status: "restore_required", DeletionScheduledFor: &at}, a.startPending(ctx, w, u, pendingData{Stage: stageRestore, Method: method, Sudo: sudo})
 	}
-	sess, err := a.createSession(ctx, w, r, u, method)
+	sess, err := a.createSession(ctx, w, r, u, method, sudo)
 	if err != nil {
 		return loginResponse{}, err
 	}
@@ -198,6 +208,7 @@ func (a *Auth) mfaMethods(ctx context.Context, u db.AuthkitUser) ([]string, erro
 }
 
 func (a *Auth) startPending(ctx context.Context, w http.ResponseWriter, u db.AuthkitUser, d pendingData) error {
+	d.Version = u.SecurityVersion
 	data, err := json.Marshal(d)
 	if err != nil {
 		return err
@@ -240,7 +251,7 @@ func (a *Auth) loadPending(w http.ResponseWriter, r *http.Request, stage string)
 	if err := json.Unmarshal(f.Data, &p.data); err != nil || p.data.Stage != stage || f.UserID == nil {
 		return fail()
 	}
-	if p.user, err = a.q.GetUserByID(r.Context(), *f.UserID); err != nil {
+	if p.user, err = a.q.GetUserByID(r.Context(), *f.UserID); err != nil || p.user.SecurityVersion != p.data.Version {
 		return fail()
 	}
 	return p, true
@@ -262,14 +273,24 @@ func (a *Auth) countAttempt(w http.ResponseWriter, r *http.Request, p *pending) 
 	return true
 }
 
+// pendingError answers a failed step of a pending login, which ends if the credentials were replaced meanwhile.
+func (a *Auth) pendingError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, errStaleUser) {
+		a.clearCookie(w, cookiePending)
+		writeError(w, http.StatusUnauthorized, "pending_expired")
+		return
+	}
+	a.internalError(w, r, err)
+}
+
 func (a *Auth) finishSecondFactor(w http.ResponseWriter, r *http.Request, p *pending) {
 	if err := a.q.DeleteFlow(r.Context(), p.flow.TokenHash); err != nil {
 		a.internalError(w, r, err)
 		return
 	}
-	resp, err := a.proceed(r.Context(), w, r, p.user, p.data.Method, true)
+	resp, err := a.proceed(r.Context(), w, r, p.user, p.data.Method, true, true)
 	if err != nil {
-		a.internalError(w, r, err)
+		a.pendingError(w, r, err)
 		return
 	}
 	if resp.Status == "ok" {
@@ -375,7 +396,8 @@ func (a *Auth) handleLoginPasskeyBegin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "no_passkeys")
 		return
 	}
-	opts, sess, err := a.wa.BeginLogin(wu)
+	// It opens sudo mode, so possession of the key alone is not enough, as in handleReauthPasskeyBegin.
+	opts, sess, err := a.wa.BeginLogin(wu, webauthn.WithUserVerification(protocol.VerificationRequired))
 	if err != nil {
 		a.internalError(w, r, err)
 		return
@@ -414,17 +436,17 @@ func (a *Auth) handleLoginRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	err := a.inTx(ctx, func(q *db.Queries, tx pgx.Tx) error {
+	err := a.inUserTx(ctx, p.user, func(q *db.Queries, tx pgx.Tx) error {
 		if err := a.cancelDeletion(ctx, q, tx, p.user); err != nil {
 			return err
 		}
 		return q.DeleteFlow(ctx, p.flow.TokenHash)
 	})
 	if err != nil {
-		a.internalError(w, r, err)
+		a.pendingError(w, r, err)
 		return
 	}
 	p.user.DeletionRequestedAt = nil
 	a.clearCookie(w, cookiePending)
-	a.respondLogin(w, r, p.user, p.data.Method, true)
+	a.respondLogin(w, r, p.user, p.data.Method, true, p.data.Sudo, "pending_expired")
 }

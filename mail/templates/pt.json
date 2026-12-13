@@ -61,6 +61,7 @@
       ],
       "action": "Confirmar novo endereço",
       "outro": [
+        "Para confirmar, você precisa ter feito login na sua conta {{.Product}}. Até lá, entre com o endereço atual.",
         "O link é válido por {{.ValidFor}}. Até a confirmação, sua conta mantém o endereço atual.",
         "Se você não fez essa solicitação, pode ignorar este e-mail."
       ]
@@ -74,6 +75,17 @@
       "outro": [
         "Se foi você, não é preciso fazer mais nada.",
         "Caso contrário, use o link para restaurar seu endereço anterior. Ele é válido por {{.ValidFor}} e desconecta todos os dispositivos."
+      ]
+    },
+    "email_changed_back": {
+      "subject": "O endereço de e-mail da sua conta {{.Product}} foi alterado",
+      "intro": [
+        "O endereço de e-mail da sua conta foi alterado de {{.Email}} de volta para {{.NewEmail}}."
+      ],
+      "action": "",
+      "outro": [
+        "Se foi você, não é preciso fazer mais nada.",
+        "A conta já usava {{.NewEmail}} antes, por isso este e-mail não traz um link para desfazer a alteração. Se não foi você, entre com esse endereço e altere sua senha."
       ]
     },
     "deletion_scheduled": {

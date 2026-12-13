@@ -1,0 +1,2 @@
+POST /auth/verify added the new required request property `password`
+POST /auth/email/confirm the endpoint scheme security `csrf` was removed from the API

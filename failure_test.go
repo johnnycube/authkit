@@ -32,8 +32,8 @@ func TestStorageFailures(t *testing.T) {
 			{"GET", "/account", nil}, {"DELETE", "/account/totp", nil},
 		},
 		"email_tokens": {
-			{"POST", "/account/email", map[string]string{"email": "new@example.test"}}, {"POST", "/account/deletion", nil},
-			{"POST", "/auth/verify", map[string]string{"token": strings.Repeat("A", 43)}},
+			{"POST", "/account/deletion", nil},
+			{"POST", "/auth/verify", map[string]string{"token": strings.Repeat("A", 43), "password": testPassword}},
 		},
 		"flows": {
 			{"POST", "/auth/passkey/begin", nil}, {"POST", "/account/passkeys/begin", nil},

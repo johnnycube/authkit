@@ -13,3 +13,7 @@ A change to a recorded decision gets a new ADR that supersedes the old one.
 | [0006](0006-email-change-and-revert.md) | The revert link of an email change evicts whoever changed it |
 | [0007](0007-oauth-verified-email.md) | OAuth creates accounts only from provider-verified addresses |
 | [0008](0008-public-surface-and-stability.md) | Public surface and stability |
+| [0009](0009-verification-needs-the-password.md) | Verifying an address needs the password |
+| [0010](0010-provider-logins-and-sudo-mode.md) | A provider login opens sudo mode only when it is fresh |
+| [0011](0011-email-change-needs-the-session.md) | Confirming an email change needs the session that asked for it |
+| [0012](0012-protect-the-revert-link.md) | Nothing blocks or outlives the owner's revert link |

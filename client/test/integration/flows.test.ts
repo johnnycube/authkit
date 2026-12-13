@@ -8,7 +8,7 @@ const password = "correct horse battery";
 async function signedIn(tag: string, b: Browser = browser()): Promise<{ b: Browser; addr: string }> {
   const addr = email(tag);
   await b.client.register({ email: addr, password, language: "de", altcha: await b.client.solveAltcha() });
-  await b.client.verifyEmail(await mailToken(addr, "verify_email"));
+  await b.client.verifyEmail({ token: await mailToken(addr, "verify_email"), password });
   expect((await b.client.login({ email: addr, password })).status).toBe("ok");
   return { b, addr };
 }
@@ -54,9 +54,24 @@ describe("against the Go server", () => {
     });
     await advance(1);
     expect(code(await b.client.login({ email: addr, password }).catch((e: unknown) => e))).toBe("altcha_required");
-    await b.client.verifyEmail(await mailToken(addr, "verify_email"));
+    await b.client.verifyEmail({ token: await mailToken(addr, "verify_email"), password });
     const r = await b.client.login({ email: addr, password, altcha: await b.client.solveAltcha() });
     expect(r.status).toBe("ok");
+    expect(b.violations).toEqual([]);
+  });
+
+  it("keeps an address unverified until the password matches", async () => {
+    const b = browser();
+    const addr = email("foreign");
+    await b.client.register({ email: addr, password, altcha: await b.client.solveAltcha() });
+    const token = await mailToken(addr, "verify_email");
+    expect(await b.client.verifyEmail({ token, password: "somebody else's" }).catch((e: unknown) => e)).toMatchObject({
+      code: "password_mismatch",
+      status: 401,
+    });
+    expect(code(await b.client.login({ email: addr, password }).catch((e: unknown) => e))).toBe("email_not_verified");
+    await b.client.verifyEmail({ token, password });
+    expect((await b.client.login({ email: addr, password })).status).toBe("ok");
     expect(b.violations).toEqual([]);
   });
 
@@ -110,7 +125,18 @@ describe("against the Go server", () => {
     const { b, addr } = await signedIn("email");
     const next = email("next");
     await b.client.requestEmailChange(next);
-    await b.client.confirmEmailChange(await mailToken(next, "email_change_verify"));
+    const token = await mailToken(next, "email_change_verify");
+    // The link opened in another browser waits until the right account signs in there.
+    const { b: other } = await signedIn("other");
+    expect(code(await other.client.confirmEmailChange(token).catch((e: unknown) => e))).toBe("wrong_account");
+    expect(other.client.session.get().status).toBe("signed_in");
+    await other.client.logout();
+    expect(code(await other.client.confirmEmailChange(token).catch((e: unknown) => e))).toBe("unauthorized");
+    expect(other.client.session.get().status).toBe("signed_out");
+    await other.client.login({ email: addr, password });
+    await other.client.confirmEmailChange(token);
+    expect(other.client.session.get().account?.email).toBe(next);
+    await b.client.session.refresh();
     expect(b.client.session.get().account?.email).toBe(next);
     await b.client.revertEmailChange(await mailToken(addr, "email_change_notice"));
     expect(b.client.session.get().status).toBe("signed_out");

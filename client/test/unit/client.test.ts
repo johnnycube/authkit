@@ -109,8 +109,8 @@ describe("registration and recovery", () => {
   it("covers the mail-link flows", async () => {
     await client.register({ email: "a@b.co", password: "0123456789", language: "de", altcha: "eA==" });
     expect(last("register")?.body).toEqual({ email: "a@b.co", password: "0123456789", language: "de", altcha: "eA==" });
-    await client.verifyEmail(fx.token);
-    expect(last("verifyEmail")?.body).toEqual({ token: fx.token });
+    await client.verifyEmail({ token: fx.token, password: "0123456789" });
+    expect(last("verifyEmail")?.body).toEqual({ token: fx.token, password: "0123456789" });
     await client.resendVerification({ email: "a@b.co", altcha: "eA==" });
     expect(last("resendVerification")?.body).toEqual({ email: "a@b.co", altcha: "eA==" });
     await client.requestPasswordReset({ email: "a@b.co", altcha: "eA==" });
@@ -125,8 +125,9 @@ describe("registration and recovery", () => {
     expect(last("cancelDeletion")?.body).toEqual({ token: fx.token });
   });
 
-  it("refreshes the account after an email change when signed in", async () => {
-    await client.session.refresh();
+  it("loads the account after an email change", async () => {
+    await client.confirmEmailChange(fx.token);
+    expect(client.session.get().status).toBe("signed_in");
     const before = srv.calls.filter((c) => c.operationId === "getAccount").length;
     await client.confirmEmailChange(fx.token);
     expect(srv.calls.filter((c) => c.operationId === "getAccount").length).toBe(before + 1);
@@ -287,6 +288,32 @@ describe("account", () => {
       code: "totp_disabled",
     });
     expect(prompt).toHaveBeenCalledOnce();
+  });
+
+  it("checks the session before it reports it as ended", async () => {
+    await client.session.refresh();
+    srv.on("enrollTotp", err(401, "unauthorized"));
+    await expect(client.enrollTotp()).rejects.toMatchObject({ code: "unauthorized" });
+    expect(client.session.get().status).toBe("signed_in");
+
+    const loads = () => srv.calls.filter((c) => c.operationId === "getAccount").length;
+    const before = loads();
+    srv.on("getAccount", err(401, "unauthorized"));
+    await expect(client.enrollTotp()).rejects.toMatchObject({ code: "unauthorized" });
+    expect(client.session.get().status).toBe("signed_out");
+    expect(loads()).toBe(before + 1);
+
+    srv.on("getAccount", { status: 200, body: fx.account });
+    await client.session.refresh();
+    // No answer about the session is no reason to end it.
+    const offline = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    for (const answer of [err(500, "internal"), err(429, "rate_limited"), offline]) {
+      srv.on("getAccount", answer);
+      await expect(client.enrollTotp()).rejects.toMatchObject({ code: "unauthorized" });
+      expect(client.session.get().status).toBe("signed_in");
+    }
   });
 
   it("schedules deletion, exports data", async () => {

@@ -17,6 +17,11 @@ WHERE id = @id AND email_verified_at IS NULL;
 UPDATE authkit.users SET email_verified_at = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
 WHERE id = @id AND email_verified_at IS NULL AND email = @email;
 
+-- name: VerifyEmailWithPassword :execrows
+-- Only while password_hash is still the one the caller compared: a registration in between replaces it.
+UPDATE authkit.users SET email_verified_at = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
+WHERE id = @id AND email_verified_at IS NULL AND email = @email AND password_hash = @password_hash;
+
 -- name: UpdateUserPassword :exec
 UPDATE authkit.users SET password_hash = @password_hash, updated_at = sqlc.arg(now)::timestamptz WHERE id = @id;
 
@@ -63,6 +68,11 @@ SELECT * FROM authkit.users
 WHERE deletion_requested_at IS NOT NULL AND deletion_requested_at < sqlc.arg(before)::timestamptz
   AND (deletion_requested_at, id) > (sqlc.arg(after_at)::timestamptz, sqlc.arg(after_id)::uuid)
 ORDER BY deletion_requested_at, id LIMIT @max_rows;
+
+-- name: LockUser :one
+-- Serializes the writers of one account. Unlike FOR UPDATE it lets others insert rows that reference the user, which
+-- the host does in transactions of its own.
+SELECT * FROM authkit.users WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: LockUserForPurge :one
 SELECT * FROM authkit.users WHERE id = @id FOR UPDATE;

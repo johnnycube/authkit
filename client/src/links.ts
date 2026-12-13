@@ -46,6 +46,7 @@ export const oauthErrors = [
   "account_exists",
   "identity_in_use",
   "identity_mismatch",
+  "reauth_not_fresh",
 ] as const;
 
 export type OAuthStatus = (typeof oauthStatuses)[number];

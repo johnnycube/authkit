@@ -45,6 +45,9 @@ const (
 	KindPasswordChanged   Kind = "password_changed"
 	KindEmailChangeVerify Kind = "email_change_verify"
 	KindEmailChangeNotice Kind = "email_change_notice"
+	// KindEmailChangedBack replaces KindEmailChangeNotice, without a link, when the account returns to an address that
+	// still has a revert link.
+	KindEmailChangedBack  Kind = "email_changed_back"
 	KindDeletionScheduled Kind = "deletion_scheduled"
 	KindDeletionCompleted Kind = "deletion_completed"
 	// KindEmailReverted goes to the restored address after a revert; its link sets a new password.
@@ -53,7 +56,8 @@ const (
 
 var kinds = []Kind{
 	KindVerifyEmail, KindAccountExists, KindPasswordReset, KindPasswordChanged,
-	KindEmailChangeVerify, KindEmailChangeNotice, KindDeletionScheduled, KindDeletionCompleted, KindEmailReverted,
+	KindEmailChangeVerify, KindEmailChangeNotice, KindEmailChangedBack, KindDeletionScheduled, KindDeletionCompleted,
+	KindEmailReverted,
 }
 
 // AllKinds returns every mail kind.

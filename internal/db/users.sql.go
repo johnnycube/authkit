@@ -335,6 +335,35 @@ func (q *Queries) ListUnverifiedBefore(ctx context.Context, arg ListUnverifiedBe
 	return items, nil
 }
 
+const lockUser = `-- name: LockUser :one
+SELECT id, email, email_verified_at, password_hash, language, security_version, totp_secret, totp_enabled_at, totp_last_step, deletion_requested_at, last_login_at, mfa_failures, mfa_failed_at, created_at, updated_at FROM authkit.users WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// Serializes the writers of one account. Unlike FOR UPDATE it lets others insert rows that reference the user, which
+// the host does in transactions of its own.
+func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) (AuthkitUser, error) {
+	row := q.db.QueryRow(ctx, lockUser, id)
+	var i AuthkitUser
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.EmailVerifiedAt,
+		&i.PasswordHash,
+		&i.Language,
+		&i.SecurityVersion,
+		&i.TotpSecret,
+		&i.TotpEnabledAt,
+		&i.TotpLastStep,
+		&i.DeletionRequestedAt,
+		&i.LastLoginAt,
+		&i.MfaFailures,
+		&i.MfaFailedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const lockUserForPurge = `-- name: LockUserForPurge :one
 SELECT id, email, email_verified_at, password_hash, language, security_version, totp_secret, totp_enabled_at, totp_last_step, deletion_requested_at, last_login_at, mfa_failures, mfa_failed_at, created_at, updated_at FROM authkit.users WHERE id = $1 FOR UPDATE
 `
@@ -530,4 +559,30 @@ type UpdateUserPasswordParams struct {
 func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error {
 	_, err := q.db.Exec(ctx, updateUserPassword, arg.PasswordHash, arg.Now, arg.ID)
 	return err
+}
+
+const verifyEmailWithPassword = `-- name: VerifyEmailWithPassword :execrows
+UPDATE authkit.users SET email_verified_at = $1::timestamptz, updated_at = $1::timestamptz
+WHERE id = $2 AND email_verified_at IS NULL AND email = $3 AND password_hash = $4
+`
+
+type VerifyEmailWithPasswordParams struct {
+	Now          time.Time
+	ID           uuid.UUID
+	Email        string
+	PasswordHash *string
+}
+
+// Only while password_hash is still the one the caller compared: a registration in between replaces it.
+func (q *Queries) VerifyEmailWithPassword(ctx context.Context, arg VerifyEmailWithPasswordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, verifyEmailWithPassword,
+		arg.Now,
+		arg.ID,
+		arg.Email,
+		arg.PasswordHash,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

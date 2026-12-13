@@ -135,7 +135,11 @@ func (a *Auth) handleOAuthProviders(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"providers": out})
 }
 
-const oauthTTL = 10 * time.Minute
+const (
+	oauthTTL = 10 * time.Minute
+	// authTimeLeeway bounds how far a provider's clock may be off when its auth_time is compared with a flow's start.
+	authTimeLeeway = time.Minute
+)
 
 const (
 	oauthLogin  = "login"
@@ -151,11 +155,31 @@ type oauthState struct {
 	Mode      string     `json:"mode"`
 	Language  string     `json:"language"`
 	SessionID *uuid.UUID `json:"session_id,omitempty"`
+	Version   int64      `json:"version"` // security version of the signed-in user at the start
 }
 
 type oauthStartRequest struct {
 	Mode     string `json:"mode"`
 	Language string `json:"language"`
+}
+
+// oauthPrincipal returns the signed-in user a link or reauth flow is for, or answers why it cannot start.
+func (a *Auth) oauthPrincipal(w http.ResponseWriter, r *http.Request, p *oauthProvider, mode string) (*principal, bool) {
+	pr, err := a.loadPrincipal(w, r)
+	if err != nil {
+		a.internalError(w, r, err)
+		return nil, false
+	}
+	if pr == nil {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return nil, false
+	}
+	// Only an ID token can say when the user logged in at the provider.
+	if mode == oauthReauth && p.Issuer == "" {
+		writeError(w, http.StatusBadRequest, "reauth_unsupported")
+		return nil, false
+	}
+	return pr, mode != oauthLink || a.requireSudo(w, pr)
 }
 
 func (a *Auth) handleOAuthStart(w http.ResponseWriter, r *http.Request) {
@@ -173,19 +197,11 @@ func (a *Auth) handleOAuthStart(w http.ResponseWriter, r *http.Request) {
 	switch req.Mode {
 	case oauthLogin:
 	case oauthLink, oauthReauth:
-		pr, err := a.loadPrincipal(w, r)
-		if err != nil {
-			a.internalError(w, r, err)
+		pr, ok := a.oauthPrincipal(w, r, p, req.Mode)
+		if !ok {
 			return
 		}
-		if pr == nil {
-			writeError(w, http.StatusUnauthorized, "unauthorized")
-			return
-		}
-		if req.Mode == oauthLink && !a.requireSudo(w, pr) {
-			return
-		}
-		st.SessionID, userID, st.Language = &pr.session.ID, &pr.user.ID, pr.user.Language
+		st.SessionID, userID, st.Language, st.Version = &pr.session.ID, &pr.user.ID, pr.user.Language, pr.user.SecurityVersion
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_mode")
 		return
@@ -205,14 +221,25 @@ func (a *Auth) handleOAuthStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.setCookie(w, cookieOAuth, tok, oauthTTL)
-	u := cfg.AuthCodeURL(st.State, oauth2.S256ChallengeOption(st.Verifier), oidc.Nonce(st.Nonce))
-	writeJSON(w, http.StatusOK, map[string]string{"redirect_url": u})
+	opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(st.Verifier), oidc.Nonce(st.Nonce)}
+	if req.Mode == oauthReauth {
+		// The same as prompt=login, which Google does not offer, but it also makes auth_time mandatory.
+		opts = append(opts, oauth2.SetAuthURLParam("max_age", "0"))
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"redirect_url": cfg.AuthCodeURL(st.State, opts...)})
 }
 
 type oauthClaims struct {
 	Subject       string
 	Email         string
 	EmailVerified bool
+	AuthTime      float64 // seconds since the epoch; 0 when the provider does not say
+}
+
+// freshLogin reports whether the user logged in at the provider for the flow that began at start, rather than being
+// waved through by an older session there.
+func (a *Auth) freshLogin(c oauthClaims, start time.Time) bool {
+	return c.AuthTime >= float64(start.Add(-authTimeLeeway).Unix()) && c.AuthTime <= float64(a.now().Add(authTimeLeeway).Unix())
 }
 
 // redirectResult sends the browser to the frontend's OAuth result page.
@@ -250,11 +277,11 @@ func (a *Auth) handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	switch st.Mode {
 	case oauthLogin:
-		a.oauthLogin(w, r, st, claims)
+		a.oauthLogin(w, r, st, claims, a.freshLogin(claims, f.CreatedAt))
 	case oauthLink:
 		a.oauthLink(w, r, st, f.UserID, claims)
 	default:
-		a.oauthReauth(w, r, st, f.UserID, claims)
+		a.oauthReauth(w, r, st, f.UserID, claims, a.freshLogin(claims, f.CreatedAt))
 	}
 }
 
@@ -283,11 +310,13 @@ func (a *Auth) exchange(ctx context.Context, p *oauthProvider, st oauthState, co
 		var c struct {
 			Email         string `json:"email"`
 			EmailVerified any    `json:"email_verified"`
+			AuthTime      any    `json:"auth_time"`
 		}
 		if err := idt.Claims(&c); err != nil {
 			return oauthClaims{}, err
 		}
-		return oauthClaims{Subject: idt.Subject, Email: c.Email, EmailVerified: truthy(c.EmailVerified)}, nil
+		authTime, _ := c.AuthTime.(float64)
+		return oauthClaims{Subject: idt.Subject, Email: c.Email, EmailVerified: truthy(c.EmailVerified), AuthTime: authTime}, nil
 	}
 	return a.userInfo(ctx, p, cfg, tok)
 }
@@ -363,12 +392,12 @@ func truthy(v any) bool {
 	return false
 }
 
-func (a *Auth) oauthLogin(w http.ResponseWriter, r *http.Request, st oauthState, c oauthClaims) {
+func (a *Auth) oauthLogin(w http.ResponseWriter, r *http.Request, st oauthState, c oauthClaims, fresh bool) {
 	ctx := r.Context()
 	method := "oauth:" + st.Provider
 	ident, err := a.q.GetOAuthIdentity(ctx, db.GetOAuthIdentityParams{Provider: st.Provider, Subject: c.Subject})
 	if err == nil {
-		a.oauthKnownIdentity(w, r, ident, c.Email, method)
+		a.oauthKnownIdentity(w, r, ident, c.Email, method, fresh)
 		return
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
@@ -406,28 +435,37 @@ func (a *Auth) oauthLogin(w http.ResponseWriter, r *http.Request, st oauthState,
 		return
 	}
 	a.audit(ctx, "user_registered", u.ID, slog.String("method", method))
-	a.oauthProceed(w, r, u, method)
+	a.oauthProceed(w, r, u, method, fresh)
 }
 
-func (a *Auth) oauthKnownIdentity(w http.ResponseWriter, r *http.Request, ident db.AuthkitOauthIdentity, email, method string) {
+func (a *Auth) oauthKnownIdentity(w http.ResponseWriter, r *http.Request, ident db.AuthkitOauthIdentity, email, method string, fresh bool) {
 	ctx := r.Context()
 	u, err := a.q.GetUserByID(ctx, ident.UserID)
+	var n int64
 	if err == nil {
-		err = a.q.TouchOAuthIdentity(ctx, db.TouchOAuthIdentityParams{ID: ident.ID, Email: email, Now: a.now()})
+		n, err = a.q.TouchOAuthIdentity(ctx, db.TouchOAuthIdentityParams{ID: ident.ID, Email: email, Now: a.now()})
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		a.internalError(w, r, err)
+		return
+	}
+	if n == 0 { // unlinked or deleted since it was looked up
+		a.redirectResult(w, r, a.cfg.DefaultLanguage, "error", "state_invalid")
 		return
 	}
 	if u.EmailVerifiedAt == nil {
 		a.redirectResult(w, r, u.Language, "status", "verification_required")
 		return
 	}
-	a.oauthProceed(w, r, u, method)
+	a.oauthProceed(w, r, u, method, fresh)
 }
 
-func (a *Auth) oauthProceed(w http.ResponseWriter, r *http.Request, u db.AuthkitUser, method string) {
-	resp, err := a.proceed(r.Context(), w, r, u, method, false)
+func (a *Auth) oauthProceed(w http.ResponseWriter, r *http.Request, u db.AuthkitUser, method string, fresh bool) {
+	resp, err := a.proceed(r.Context(), w, r, u, method, false, fresh)
+	if errors.Is(err, errStaleUser) {
+		a.redirectResult(w, r, u.Language, "error", "state_invalid")
+		return
+	}
 	if err != nil {
 		a.internalError(w, r, err)
 		return
@@ -453,7 +491,13 @@ func (a *Auth) oauthLink(w http.ResponseWriter, r *http.Request, st oauthState, 
 		a.internalError(w, r, err)
 		return
 	}
-	err = a.q.CreateOAuthIdentity(ctx, db.CreateOAuthIdentityParams{ID: uuid.New(), UserID: *userID, Provider: st.Provider, Subject: c.Subject, Email: c.Email, Now: a.now()})
+	err = a.inUserTx(ctx, db.AuthkitUser{ID: *userID, SecurityVersion: st.Version}, func(q *db.Queries, _ pgx.Tx) error {
+		return q.CreateOAuthIdentity(ctx, db.CreateOAuthIdentityParams{ID: uuid.New(), UserID: *userID, Provider: st.Provider, Subject: c.Subject, Email: c.Email, Now: a.now()})
+	})
+	if errors.Is(err, errStaleUser) {
+		a.redirectResult(w, r, st.Language, "error", "state_invalid")
+		return
+	}
 	if isUniqueViolation(err) {
 		a.redirectResult(w, r, st.Language, "error", "identity_in_use")
 		return
@@ -466,11 +510,16 @@ func (a *Auth) oauthLink(w http.ResponseWriter, r *http.Request, st oauthState, 
 	a.redirectResult(w, r, st.Language, "status", "linked")
 }
 
-func (a *Auth) oauthReauth(w http.ResponseWriter, r *http.Request, st oauthState, userID *uuid.UUID, c oauthClaims) {
+func (a *Auth) oauthReauth(w http.ResponseWriter, r *http.Request, st oauthState, userID *uuid.UUID, c oauthClaims, fresh bool) {
 	ctx := r.Context()
 	ident, err := a.q.GetOAuthIdentity(ctx, db.GetOAuthIdentityParams{Provider: st.Provider, Subject: c.Subject})
 	if err != nil || userID == nil || st.SessionID == nil || ident.UserID != *userID {
 		a.redirectResult(w, r, st.Language, "error", "identity_mismatch")
+		return
+	}
+	if !fresh {
+		a.audit(ctx, "reauth_failed", *userID, slog.String("provider", st.Provider))
+		a.redirectResult(w, r, st.Language, "error", "reauth_not_fresh")
 		return
 	}
 	if err := a.q.SetSessionReauth(ctx, db.SetSessionReauthParams{ID: *st.SessionID, Now: a.now()}); err != nil {

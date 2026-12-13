@@ -58,7 +58,13 @@ func TestEmailChangeVoidedByRecovery(t *testing.T) {
 			recover(e, victim, email)
 			attacker.expect("GET", "/account", nil, http.StatusUnauthorized, nil)
 
-			r := e.client().do("POST", "/auth/email/confirm", map[string]string{"token": changeTok})
+			// Nor does it work for whoever signs in again.
+			again, password := e.client(), "brand new secret"
+			if name == "logout all" {
+				password = testPassword
+			}
+			again.expect("POST", "/auth/login", map[string]string{"email": email, "password": password}, http.StatusOK, nil)
+			r := again.do("POST", "/auth/email/confirm", map[string]string{"token": changeTok})
 			if r.StatusCode != http.StatusBadRequest || r.errCode() != "invalid_token" {
 				t.Fatalf("confirm after %s: %d %s", name, r.StatusCode, r.body)
 			}
@@ -79,7 +85,7 @@ func TestEmailChangeTokenBoundToSecurityVersion(t *testing.T) {
 	if _, err := e.pool.Exec(t.Context(), "UPDATE authkit.users SET security_version = security_version + 1 WHERE email = $1", email); err != nil {
 		t.Fatal(err)
 	}
-	if r := e.client().do("POST", "/auth/email/confirm", map[string]string{"token": tok}); r.errCode() != "invalid_token" {
+	if r := c.do("POST", "/auth/email/confirm", map[string]string{"token": tok}); r.errCode() != "invalid_token" {
 		t.Fatalf("stale version accepted: %s", r.body)
 	}
 }

@@ -60,7 +60,11 @@ export interface AuthClient {
   solveAltcha(opts?: SolveAltchaOptions): Promise<string>;
 
   register(input: RegisterInput): Promise<void>;
-  verifyEmail(token: string): Promise<void>;
+  /**
+   * Confirms the address with the mailed token and the account's password. On password_mismatch nothing is verified:
+   * offer requestPasswordReset.
+   */
+  verifyEmail(input: { token: string; password: string }): Promise<void>;
   resendVerification(input: EmailWithAltcha): Promise<void>;
 
   login(input: LoginInput): Promise<LoginResponse>;
@@ -83,6 +87,7 @@ export interface AuthClient {
   changePassword(input: ChangePasswordInput): Promise<void>;
 
   requestEmailChange(email: string): Promise<void>;
+  /** Needs a session of the account that asked: after unauthorized or wrong_account sign in and call it again. */
   confirmEmailChange(token: string): Promise<void>;
   revertEmailChange(token: string): Promise<void>;
 
@@ -109,7 +114,10 @@ export interface AuthClient {
   /** Sudo mode with { password }, { code } or { recovery_code }; returns the end of the window. */
   reauth(input: ReauthInput): Promise<string>;
   reauthWithPasskey(): Promise<string>;
-  /** Sudo mode through a linked provider (navigates away). */
+  /**
+   * Sudo mode through a new login at a linked OpenID Connect provider (navigates away). Plain OAuth 2.0 providers
+   * answer reauth_unsupported; the result page gets reauth_not_fresh when the provider confirms no new login.
+   */
   reauthWithOAuth(provider: string, language?: Language): Promise<void>;
   /** Runs action; on reauth_required runs reauthenticate (e.g. a password prompt) and retries once. */
   withReauth<T>(action: () => Promise<T>, reauthenticate: () => Promise<unknown>): Promise<T>;
@@ -127,7 +135,11 @@ export interface AuthClient {
 export function createAuthClient(opts: AuthClientOptions): AuthClient {
   const wa = opts.webauthn ?? browserWebAuthn;
   let session: SessionStore | undefined;
-  const t = new Transport({ baseUrl: opts.baseUrl, fetch: opts.fetch, onUnauthorized: () => session?.clear() });
+  // A write that a password change in another tab overtakes gets 401 too, while the session goes on: ask once. Only
+  // a 401 to that question ends it; without an answer the state stays.
+  const onUnauthorized = (path: string) =>
+    path === "/account" ? session?.clear() : session?.refresh().catch(() => undefined);
+  const t = new Transport({ baseUrl: opts.baseUrl, fetch: opts.fetch, onUnauthorized });
   const store = createSessionStore({ load: () => t.call("getAccount"), autoRefresh: opts.autoRefresh });
   session = store;
   const navigate =
@@ -174,8 +186,8 @@ export function createAuthClient(opts: AuthClientOptions): AuthClient {
     async register(body) {
       await t.call("register", { body });
     },
-    async verifyEmail(token) {
-      await t.call("verifyEmail", { body: { token } });
+    async verifyEmail(body) {
+      await t.call("verifyEmail", { body });
     },
     async resendVerification(body) {
       await t.call("resendVerification", { body });
@@ -232,9 +244,7 @@ export function createAuthClient(opts: AuthClientOptions): AuthClient {
     },
     async confirmEmailChange(token) {
       await t.call("confirmEmailChange", { body: { token } });
-      if (store.get().status === "signed_in") {
-        await changed();
-      }
+      await changed();
     },
     async revertEmailChange(token) {
       await t.call("revertEmailChange", { body: { token } });

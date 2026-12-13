@@ -74,8 +74,12 @@ func (a *Auth) handleTOTPEnroll(w http.ResponseWriter, r *http.Request, p *princ
 		return
 	}
 	enc := a.totpBox.Seal([]byte(key.Secret()), p.user.ID[:])
-	if _, err := a.q.SetTOTPPending(r.Context(), db.SetTOTPPendingParams{ID: p.user.ID, TotpSecret: enc, Now: a.now()}); err != nil {
-		a.internalError(w, r, err)
+	err = a.inUserTx(r.Context(), p.user, func(q *db.Queries, _ pgx.Tx) error {
+		_, err := q.SetTOTPPending(r.Context(), db.SetTOTPPendingParams{ID: p.user.ID, TotpSecret: enc, Now: a.now()})
+		return err
+	})
+	if err != nil {
+		a.sessionError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"secret": key.Secret(), "otpauth_url": key.URL()})
@@ -100,7 +104,7 @@ func (a *Auth) handleTOTPConfirm(w http.ResponseWriter, r *http.Request, p *prin
 		return
 	}
 	var codes []string
-	err = a.inTx(r.Context(), func(q *db.Queries, _ pgx.Tx) error {
+	err = a.inUserTx(r.Context(), p.user, func(q *db.Queries, _ pgx.Tx) error {
 		n, err := q.EnableTOTP(r.Context(), db.EnableTOTPParams{ID: p.user.ID, Step: step, Now: a.now()})
 		if err != nil || n == 0 {
 			return err
@@ -109,7 +113,7 @@ func (a *Auth) handleTOTPConfirm(w http.ResponseWriter, r *http.Request, p *prin
 		return err
 	})
 	if err != nil {
-		a.internalError(w, r, err)
+		a.sessionError(w, r, err)
 		return
 	}
 	a.audit(r.Context(), "totp_enabled", p.user.ID)
@@ -120,14 +124,14 @@ func (a *Auth) handleTOTPDisable(w http.ResponseWriter, r *http.Request, p *prin
 	if !a.requireSudo(w, p) {
 		return
 	}
-	err := a.inTx(r.Context(), func(q *db.Queries, _ pgx.Tx) error {
+	err := a.inUserTx(r.Context(), p.user, func(q *db.Queries, _ pgx.Tx) error {
 		if err := q.DisableTOTP(r.Context(), db.DisableTOTPParams{ID: p.user.ID, Now: a.now()}); err != nil {
 			return err
 		}
 		return q.DeleteRecoveryCodes(r.Context(), p.user.ID)
 	})
 	if err != nil {
-		a.internalError(w, r, err)
+		a.sessionError(w, r, err)
 		return
 	}
 	a.audit(r.Context(), "totp_disabled", p.user.ID)
@@ -143,13 +147,13 @@ func (a *Auth) handleRecoveryCodes(w http.ResponseWriter, r *http.Request, p *pr
 		return
 	}
 	var codes []string
-	err := a.inTx(r.Context(), func(q *db.Queries, _ pgx.Tx) error {
+	err := a.inUserTx(r.Context(), p.user, func(q *db.Queries, _ pgx.Tx) error {
 		var err error
 		codes, err = a.replaceRecoveryCodes(r.Context(), q, p.user)
 		return err
 	})
 	if err != nil {
-		a.internalError(w, r, err)
+		a.sessionError(w, r, err)
 		return
 	}
 	a.audit(r.Context(), "recovery_codes_regenerated", p.user.ID)

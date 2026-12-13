@@ -61,6 +61,7 @@
       ],
       "action": "Confirmar nueva dirección",
       "outro": [
+        "Para confirmar, debes haber iniciado sesión en tu cuenta de {{.Product}}. Hasta entonces, inicia sesión con tu dirección actual.",
         "El enlace es válido durante {{.ValidFor}}. Hasta que lo confirmes, tu cuenta mantiene la dirección actual.",
         "Si no lo has solicitado, puedes ignorar este correo."
       ]
@@ -74,6 +75,17 @@
       "outro": [
         "Si has sido tú, no tienes que hacer nada más.",
         "Si no, usa el enlace para recuperar tu dirección anterior. Es válido durante {{.ValidFor}} y cierra la sesión en todos los dispositivos."
+      ]
+    },
+    "email_changed_back": {
+      "subject": "Se ha cambiado la dirección de correo de tu cuenta de {{.Product}}",
+      "intro": [
+        "La dirección de correo de tu cuenta ha vuelto a cambiar de {{.Email}} a {{.NewEmail}}."
+      ],
+      "action": "",
+      "outro": [
+        "Si has sido tú, no tienes que hacer nada más.",
+        "La cuenta ya usaba antes {{.NewEmail}}, por eso este correo no incluye un enlace para deshacer el cambio. Si no has sido tú, inicia sesión con esa dirección y cambia tu contraseña."
       ]
     },
     "deletion_scheduled": {

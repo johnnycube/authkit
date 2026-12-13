@@ -73,7 +73,7 @@ func TestPendingEdgeCases(t *testing.T) {
 
 func TestTokenEndpointsRejectBadTokens(t *testing.T) {
 	e := newEnv(t)
-	c := e.client()
+	c, _ := e.loggedIn()
 	for _, path := range []string{"/auth/email/confirm", "/auth/email/revert", "/auth/deletion/cancel", "/auth/password/reset/confirm"} {
 		body := map[string]string{"token": strings.Repeat("A", 43)}
 		if strings.HasSuffix(path, "confirm") && strings.Contains(path, "password") {
@@ -83,9 +83,8 @@ func TestTokenEndpointsRejectBadTokens(t *testing.T) {
 			t.Fatalf("%s: %s", path, r.body)
 		}
 	}
-	c.expect("PATCH", "/account", "{", http.StatusUnauthorized, nil)
-	lc, _ := e.loggedIn()
-	lc.expect("PATCH", "/account", "{", http.StatusBadRequest, nil)
+	e.client().expect("PATCH", "/account", "{", http.StatusUnauthorized, nil)
+	c.expect("PATCH", "/account", "{", http.StatusBadRequest, nil)
 }
 
 func TestEmailRevertConflict(t *testing.T) {
@@ -95,10 +94,13 @@ func TestEmailRevertConflict(t *testing.T) {
 	c.expect("POST", "/account/email", map[string]string{"email": newEmail}, http.StatusAccepted, nil)
 	c.expect("POST", "/auth/email/confirm", map[string]string{"token": e.mailToken(mail.KindEmailChangeVerify, newEmail)}, http.StatusNoContent, nil)
 	revert := e.mailToken(mail.KindEmailChangeNotice, oldEmail)
-	// Someone takes the old address in the meantime.
+	// Someone takes the old address in the meantime and confirms it.
 	r := e.client()
-	r.expect("POST", "/auth/register", map[string]string{"email": oldEmail, "password": testPassword, "altcha": r.altcha()}, http.StatusAccepted, nil)
-	r.expect("POST", "/auth/email/revert", map[string]string{"token": revert}, http.StatusConflict, nil)
+	r.register(oldEmail, testPassword)
+	r.expect("POST", "/auth/verify", map[string]string{"token": e.mailToken(mail.KindVerifyEmail, oldEmail), "password": testPassword}, http.StatusNoContent, nil)
+	for range 2 { // the link is not used up
+		r.expect("POST", "/auth/email/revert", map[string]string{"token": revert}, http.StatusConflict, nil)
+	}
 }
 
 func TestResetTokenBoundToEmail(t *testing.T) {

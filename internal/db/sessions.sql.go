@@ -14,7 +14,7 @@ import (
 
 const createSession = `-- name: CreateSession :exec
 INSERT INTO authkit.sessions (id, token_hash, user_id, auth_method, user_agent, created_at, last_seen_at, expires_at, reauth_at)
-VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $6::timestamptz, $7::timestamptz, $6::timestamptz)
+VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $6::timestamptz, $7::timestamptz, $8::timestamptz)
 `
 
 type CreateSessionParams struct {
@@ -25,6 +25,7 @@ type CreateSessionParams struct {
 	UserAgent  string
 	Now        time.Time
 	ExpiresAt  time.Time
+	ReauthAt   time.Time
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
@@ -36,6 +37,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 		arg.UserAgent,
 		arg.Now,
 		arg.ExpiresAt,
+		arg.ReauthAt,
 	)
 	return err
 }

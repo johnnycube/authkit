@@ -61,6 +61,7 @@
       ],
       "action": "Bekreft ny adresse",
       "outro": [
+        "Du må være logget inn på {{.Product}}-kontoen din for å bekrefte. Frem til da logger du inn med den nåværende adressen.",
         "Lenken er gyldig i {{.ValidFor}}. Til du bekrefter, beholder kontoen den nåværende adressen.",
         "Hvis du ikke ba om dette, kan du se bort fra denne e-posten."
       ]
@@ -74,6 +75,17 @@
       "outro": [
         "Hvis det var deg, trenger du ikke gjøre noe mer.",
         "Hvis ikke, bruk lenken for å gjenopprette den forrige adressen din. Den er gyldig i {{.ValidFor}} og logger ut alle enheter."
+      ]
+    },
+    "email_changed_back": {
+      "subject": "E-postadressen til {{.Product}}-kontoen din er endret",
+      "intro": [
+        "E-postadressen til kontoen din ble endret fra {{.Email}} tilbake til {{.NewEmail}}."
+      ],
+      "action": "",
+      "outro": [
+        "Hvis det var deg, trenger du ikke gjøre noe mer.",
+        "Kontoen brukte {{.NewEmail}} tidligere, så denne e-posten har ingen lenke for å angre endringen. Hvis det ikke var deg, logg inn med den adressen og endre passordet ditt."
       ]
     },
     "deletion_scheduled": {

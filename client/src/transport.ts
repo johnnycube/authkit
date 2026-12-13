@@ -10,8 +10,8 @@ export interface CallInput<K extends OperationId> {
 export interface TransportOptions {
   baseUrl: string;
   fetch?: typeof fetch | undefined;
-  /** Called when an /account endpoint answers 401: the session is gone. */
-  onUnauthorized?: (() => void) | undefined;
+  /** Called with the path when an endpoint that needs a session answers 401 unauthorized; the call fails once it is done. */
+  onUnauthorized?: ((path: string) => unknown) | undefined;
 }
 
 const csrfHeader = "X-CSRF-Token";
@@ -21,7 +21,7 @@ const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 export class Transport {
   readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly onUnauthorized: (() => void) | undefined;
+  private readonly onUnauthorized: ((path: string) => unknown) | undefined;
   private csrf: string | undefined;
   private csrfPending: Promise<string> | undefined;
 
@@ -142,11 +142,16 @@ export class Transport {
       retryAfter: Number.isFinite(retry) ? retry : undefined,
       altchaRequired: isRecord(body) && body["altcha_required"] === true,
     });
-    if (res.status === 401 && code === "unauthorized" && path.startsWith("/account")) {
-      this.onUnauthorized?.();
+    if (res.status === 401 && code === "unauthorized" && needsSession(path)) {
+      await this.onUnauthorized?.(path);
     }
     throw err;
   }
+}
+
+// Confirming an email change is the one mail link that needs a session.
+function needsSession(path: string): boolean {
+  return path.startsWith("/account") || path === routes.confirmEmailChange.path;
 }
 
 async function readJSON(res: Response): Promise<unknown> {

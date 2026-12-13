@@ -53,21 +53,27 @@ External libraries do the security-critical work: argon2id (`alexedwards/argon2i
 - **Sessions** (ADR 0002): 32 random bytes in a `__Host-` cookie (HttpOnly, Secure, SameSite=Lax); Postgres stores
   `HMAC-SHA256(SESSION_KEY, token)`. Every authenticated request looks the hash up, slides the 30-day expiry at most
   once a minute (never past 90 days after login) and attaches the user. Sudo mode is `sessions.reauth_at` within
-  5 minutes.
+  5 minutes; an OAuth login sets it only when the provider's `auth_time` shows a new login (ADR 0010).
 - **Mail tokens** (verify, reset, email change, revert, deletion cancel) are the same kind of token, stored hashed
   with purpose, target address, the account's address and security version at issue time and expiry, consumed
-  atomically (`UPDATE … WHERE used_at IS NULL … RETURNING`). Email change and revert follow ADR 0006.
+  atomically (`UPDATE … WHERE used_at IS NULL … RETURNING`). Verifying also needs the account's password (ADR 0009).
+  Email change and revert follow ADR 0006 and ADR 0012; confirming also needs a session of the account that asked
+  (ADR 0011).
 - **Flows** hold short-lived server state keyed by a token: pending logins between factors (cookie), WebAuthn
   ceremonies (`ceremony_id` in the body) and OAuth state, nonce and PKCE verifier (cookie bound to the browser).
+- **Writes after a checked credential** (session, password, passkey, TOTP, provider link, restore, deletion request)
+  lock the user's row and compare its `security_version` with the one read before the check (`inUserTx`). A request
+  that a password reset, password change, sign out everywhere, email revert or deletion request overtakes fails instead
+  of undoing it.
 - **Login**: first factor (password, passkey, OAuth) → second factor if TOTP or a passkey exists (a user-verified
   passkey counts as both) → restore offer if deletion is pending → session.
 - **Abuse**: per-IP limits (IPv6 by /64); failed logins escalate to ALTCHA (per account or IP) and a per-IP
   doubling delay, never an account lockout; failed second factors count per account in `users.mfa_failures` and
   escalate to ALTCHA plus a doubling delay; argon2id runs behind a semaphore (`MaxConcurrentHashes`), answering
   `503 server_busy` when the queue times out.
-- **Mail and registration**: register, reset and resend answer first and do the account work and mail rendering on a
-  tracked goroutine, so response times do not reveal whether an account exists; `Close` waits for it on shutdown.
-  Mail is at most once.
+- **Mail and registration**: register, reset, resend and email change answer first and do the account work and mail
+  rendering on a tracked goroutine, so response times do not reveal whether an account exists; `Close` waits for it on
+  shutdown. Mail is at most once.
 - **Jobs** run under `pg_try_advisory_lock`: purge unverified accounts after 7 days and deleted accounts after the
   14-day grace (each user in its own transaction with `OnUserDeleted`, then the final mail; a failing user is
   counted in `JobReport.PurgeFailed`, skipped by a keyset cursor and retried next run), and delete expired sessions,
@@ -79,8 +85,10 @@ External libraries do the security-critical work: argon2id (`alexedwards/argon2i
 2. Accounts are linked to OAuth identities only explicitly from a signed-in session, never by email (ADR 0003).
 3. Deletion locks immediately and purges after a 14-day grace period that a login or the mailed link can end
    (ADR 0004).
-4. The revert link of an email change evicts whoever changed it (ADR 0006); OAuth creates accounts only from
-   provider-verified addresses (ADR 0007).
+4. The revert link of an email change evicts whoever changed it (ADR 0006), also if they registered the old address
+   again; an account that goes back by hand leaves no link behind (ADR 0012). OAuth creates accounts only from
+   provider-verified addresses (ADR 0007), and a verification link activates no password its opener does not know
+   (ADR 0009).
 5. The Go API, env names, HTTP contract and TS client are one versioned surface (ADR 0008).
 
 The threat model and the security guarantees are in [security.md](security.md); the decisions are indexed in

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: authkit
-  version: 0.1.0
+  version: 0.1.1
   summary: Authentication and account endpoints a host backend mounts with authkit.
   description: |
     JSON over HTTPS between a first-party frontend (`FRONTEND_ORIGIN`) and the API host of the same site.
@@ -18,7 +18,9 @@ info:
       while the bounded password-hashing queue is full.
     - Sensitive endpoints need sudo mode: a login or re-authentication within the last 5 minutes. Outside it they
       answer `403 reauth_required`; re-authenticate with `POST /account/reauth`, the passkey re-auth ceremony or
-      OAuth with `mode: reauth`, then retry.
+      OAuth with `mode: reauth`, then retry. An OAuth login opens sudo mode only when the provider's ID token shows
+      that the user logged in there for it (`auth_time`), or after a second factor. An account whose only sign-in
+      method is a provider that cannot show this sets a password through `POST /auth/password/reset`.
     - Tokens from mail links arrive in the URL fragment (`#token=...`) of the frontend page and are posted in the
       body.
   license:
@@ -97,14 +99,30 @@ paths:
     post:
       tags: [registration]
       operationId: verifyEmail
-      summary: Confirm the address with the token from the verification mail
-      description: Does not sign in; the user logs in afterwards.
+      summary: Confirm the address with the token from the verification mail and the account's password
+      description: |
+        Does not sign in; the user logs in afterwards. The address is verified only when the password is the one the
+        account was registered with, so that a link never activates a password somebody else chose. After
+        `password_mismatch` nothing is verified and the token stays usable; offer "forgot password", which sets a
+        new password and verifies the address. At most 10 attempts per account in 5 minutes.
       security: [{ csrf: [] }]
-      requestBody: { $ref: "#/components/requestBodies/Token" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, password]
+              properties:
+                token: { $ref: "#/components/schemas/MailToken" }
+                password: { type: string }
       responses:
         "204": { description: Verified }
-        "400": { $ref: "#/components/responses/BadRequest", description: invalid_token }
+        "400": { $ref: "#/components/responses/BadRequest", description: "password_required, invalid_token" }
+        "401": { $ref: "#/components/responses/Unauthorized", description: password_mismatch }
         "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Busy" }
   /auth/verify/resend:
     post:
       tags: [registration]
@@ -190,7 +208,7 @@ paths:
     post:
       tags: [session, passkeys]
       operationId: loginPasskeyBegin
-      summary: Start a passkey assertion as second factor
+      summary: Start a passkey assertion as second factor (user verification required)
       security: [{ csrf: [] }]
       responses:
         "200":
@@ -305,18 +323,23 @@ paths:
         "503": { $ref: "#/components/responses/Busy" }
   /auth/email/confirm:
     post:
-      tags: [recovery]
+      tags: [account]
       operationId: confirmEmailChange
       summary: Confirm the new address with the token sent to it
       description: |
-        Switches the address and mails the old one a revert link valid for 7 days. Works without a session, but
-        only while the account still has the address and security version the change was requested under: a
-        password reset, password change or logout-all in between makes the token `invalid_token`.
-      security: [{ csrf: [] }]
+        Switches the address and mails the old one a revert link valid for 7 days. Needs a session of the account
+        that requested the change, in any browser and without sudo mode. Without one the answer is
+        `401 unauthorized`, with a session of another account `403 wrong_account`; the token stays usable in both
+        cases, so the page can let the user sign in and then send it again. It only counts while the account still
+        has the address and security version the change was requested under: a password reset, password change or
+        logout-all in between makes the token `invalid_token`.
+      security: [{ session: [], csrf: [] }]
       requestBody: { $ref: "#/components/requestBodies/Token" }
       responses:
         "204": { description: Address changed }
         "400": { $ref: "#/components/responses/BadRequest", description: invalid_token }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden", description: wrong_account }
         "409": { $ref: "#/components/responses/Conflict", description: email_in_use }
         "429": { $ref: "#/components/responses/RateLimited" }
   /auth/email/revert:
@@ -327,7 +350,9 @@ paths:
       description: |
         Hands the account back to the old mailbox: restores the address, revokes every session, removes the
         password and every passkey, TOTP setup and linked identity added since the change was requested, and mails
-        the restored address a link to set a new password (1 h; "forgot password" works afterwards).
+        the restored address a link to set a new password (1 h; "forgot password" works afterwards). An unverified
+        account that holds the address is deleted; a verified one keeps it, and the answer is `409 email_in_use`. A
+        refused or failed call does not use the token up.
       security: [{ csrf: [] }]
       requestBody: { $ref: "#/components/requestBodies/Token" }
       responses:
@@ -378,7 +403,9 @@ paths:
         redirects to `/auth/oauth/{provider}/callback`, which redirects to the frontend's OAuth result page.
         - `login`: sign in or create an account; never links to an existing account by email.
         - `link`: add the identity to the signed-in account (session and sudo mode required).
-        - `reauth`: refresh sudo mode with an identity already linked to the signed-in account.
+        - `reauth`: refresh sudo mode with an identity already linked to the signed-in account. Asks the provider
+          for a new login (`max_age=0`) and checks its time in the ID token, so it needs an OpenID Connect provider
+          that sends `auth_time`; a plain OAuth 2.0 provider answers `reauth_unsupported`.
       security: [{ csrf: [] }]
       parameters:
         - { name: provider, in: path, required: true, schema: { type: string } }
@@ -403,7 +430,7 @@ paths:
                 required: [redirect_url]
                 properties:
                   redirect_url: { type: string, format: uri }
-        "400": { $ref: "#/components/responses/BadRequest", description: invalid_mode }
+        "400": { $ref: "#/components/responses/BadRequest", description: "invalid_mode, reauth_unsupported" }
         "401": { $ref: "#/components/responses/Unauthorized", description: "unauthorized (link, reauth)" }
         "403": { $ref: "#/components/responses/Forbidden", description: "reauth_required (link)" }
         "404": { $ref: "#/components/responses/NotFound", description: unknown_provider }
@@ -424,7 +451,8 @@ paths:
             Redirect to the frontend's OAuth result page with `?status=` (`ok`, `mfa_required`, `restore_required`,
             `verification_required`, `linked`, `reauthenticated`) or `?error=` (`state_invalid`, `access_denied`,
             `provider_error`, `email_required`, `email_unverified`, `account_exists`, `identity_in_use`,
-            `identity_mismatch`). `email_unverified`: the provider does not vouch for the address, so no account is
+            `identity_mismatch`, `reauth_not_fresh`). `reauth_not_fresh`: the provider did not confirm a new login,
+            so sudo mode stays closed. `email_unverified`: the provider does not vouch for the address, so no account is
             created; the user registers with a password and links the provider later. For `mfa_required` and
             `restore_required` the frontend continues with the pending-login endpoints.
           headers:
@@ -558,7 +586,9 @@ paths:
       tags: [account]
       operationId: requestEmailChange
       summary: Mail a confirmation link to a new address (sudo)
-      description: Always 202 for a valid, different address; a taken address gets no mail.
+      description: |
+        Always 202 for a valid, different address; a taken address gets no mail. The account work runs after the
+        response.
       security: [{ session: [], csrf: [] }]
       requestBody:
         required: true
@@ -938,7 +968,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     Forbidden:
-      description: Refused (csrf_failed, origin_forbidden, reauth_required, altcha_*)
+      description: Refused (csrf_failed, origin_forbidden, reauth_required, wrong_account, altcha_*)
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

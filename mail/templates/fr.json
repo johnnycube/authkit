@@ -61,6 +61,7 @@
       ],
       "action": "Confirmer la nouvelle adresse",
       "outro": [
+        "Pour confirmer, vous devez vous connecter à votre compte {{.Product}}. D'ici là, utilisez votre adresse actuelle pour vous connecter.",
         "Ce lien est valable {{.ValidFor}}. Tant que vous n'avez pas confirmé, votre compte conserve son adresse actuelle.",
         "Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet e-mail."
       ]
@@ -74,6 +75,17 @@
       "outro": [
         "Si vous êtes à l'origine de cette modification, vous n'avez rien d'autre à faire.",
         "Sinon, utilisez ce lien pour rétablir votre ancienne adresse. Il est valable {{.ValidFor}} et déconnecte tous vos appareils."
+      ]
+    },
+    "email_changed_back": {
+      "subject": "L'adresse e-mail de votre compte {{.Product}} a été modifiée",
+      "intro": [
+        "L'adresse e-mail de votre compte est repassée de {{.Email}} à {{.NewEmail}}."
+      ],
+      "action": "",
+      "outro": [
+        "Si vous êtes à l'origine de cette modification, vous n'avez rien d'autre à faire.",
+        "Le compte utilisait déjà {{.NewEmail}} auparavant, cet e-mail ne contient donc pas de lien pour annuler la modification. Si vous n'en êtes pas à l'origine, connectez-vous avec cette adresse et changez votre mot de passe."
       ]
     },
     "deletion_scheduled": {

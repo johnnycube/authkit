@@ -30,8 +30,8 @@ func TestRegisterVerifyLogin(t *testing.T) {
 		t.Fatalf("mail: %+v", m)
 	}
 	tok := e.mailToken(mail.KindVerifyEmail, email)
-	c.expect("POST", "/auth/verify", map[string]string{"token": tok}, http.StatusNoContent, nil)
-	if r := c.expect("POST", "/auth/verify", map[string]string{"token": tok}, http.StatusBadRequest, nil); r.errCode() != "invalid_token" {
+	c.expect("POST", "/auth/verify", map[string]string{"token": tok, "password": testPassword}, http.StatusNoContent, nil)
+	if r := c.expect("POST", "/auth/verify", map[string]string{"token": tok, "password": testPassword}, http.StatusBadRequest, nil); r.errCode() != "invalid_token" {
 		t.Fatal("token reused")
 	}
 	c.expect("GET", "/account", nil, http.StatusUnauthorized, nil)
@@ -81,8 +81,8 @@ func TestReRegisterUnverifiedReplacesPassword(t *testing.T) {
 	e.mailer.Reset()
 	c.expect("POST", "/auth/register", map[string]string{"email": email, "password": testPassword, "language": "fr", "altcha": c.altcha()}, http.StatusAccepted, nil)
 	second := e.mailToken(mail.KindVerifyEmail, email)
-	c.expect("POST", "/auth/verify", map[string]string{"token": first}, http.StatusBadRequest, nil)
-	c.expect("POST", "/auth/verify", map[string]string{"token": second}, http.StatusNoContent, nil)
+	c.expect("POST", "/auth/verify", map[string]string{"token": first, "password": testPassword}, http.StatusBadRequest, nil)
+	c.expect("POST", "/auth/verify", map[string]string{"token": second, "password": testPassword}, http.StatusNoContent, nil)
 	c.expect("POST", "/auth/login", map[string]string{"email": email, "password": "first password!"}, http.StatusUnauthorized, nil)
 	var lr loginResponse
 	c.expect("POST", "/auth/login", map[string]string{"email": email, "password": testPassword}, http.StatusOK, &lr)
@@ -148,7 +148,7 @@ func TestResendVerification(t *testing.T) {
 	if n := e.mailer.Count(mail.KindVerifyEmail, email); n != 2 {
 		t.Fatalf("verify mails %d", n)
 	}
-	c.expect("POST", "/auth/verify", map[string]string{"token": e.mailToken(mail.KindVerifyEmail, email)}, http.StatusNoContent, nil)
+	c.expect("POST", "/auth/verify", map[string]string{"token": e.mailToken(mail.KindVerifyEmail, email), "password": testPassword}, http.StatusNoContent, nil)
 	c.expect("POST", "/auth/verify/resend", map[string]string{"email": email, "altcha": c.altcha()}, http.StatusAccepted, nil)
 	e.drainMail()
 	if n := e.mailer.Count(mail.KindVerifyEmail, email); n != 2 {
@@ -163,8 +163,8 @@ func TestVerifyTokenExpires(t *testing.T) {
 	c.expect("POST", "/auth/register", map[string]string{"email": email, "password": testPassword, "altcha": c.altcha()}, http.StatusAccepted, nil)
 	tok := e.mailToken(mail.KindVerifyEmail, email)
 	e.clock.Advance(25 * time.Hour)
-	c.expect("POST", "/auth/verify", map[string]string{"token": tok}, http.StatusBadRequest, nil)
-	c.expect("POST", "/auth/verify", map[string]string{"token": "short"}, http.StatusBadRequest, nil)
+	c.expect("POST", "/auth/verify", map[string]string{"token": tok, "password": testPassword}, http.StatusBadRequest, nil)
+	c.expect("POST", "/auth/verify", map[string]string{"token": "short", "password": testPassword}, http.StatusBadRequest, nil)
 }
 
 func TestOnUserCreatedErrorRollsBack(t *testing.T) {
