@@ -61,6 +61,7 @@
       ],
       "action": "Neue Adresse bestätigen",
       "outro": [
+        "Zum Bestätigen musst du in deinem {{.Product}}-Konto angemeldet sein. Bis dahin meldest du dich mit der bisherigen Adresse an.",
         "Der Link ist {{.ValidFor}} lang gültig. Bis zur Bestätigung behält dein Konto die bisherige Adresse.",
         "Falls du das nicht angefordert hast, kannst du diese E-Mail ignorieren."
       ]

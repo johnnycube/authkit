@@ -125,8 +125,9 @@ describe("registration and recovery", () => {
     expect(last("cancelDeletion")?.body).toEqual({ token: fx.token });
   });
 
-  it("refreshes the account after an email change when signed in", async () => {
-    await client.session.refresh();
+  it("loads the account after an email change", async () => {
+    await client.confirmEmailChange(fx.token);
+    expect(client.session.get().status).toBe("signed_in");
     const before = srv.calls.filter((c) => c.operationId === "getAccount").length;
     await client.confirmEmailChange(fx.token);
     expect(srv.calls.filter((c) => c.operationId === "getAccount").length).toBe(before + 1);

@@ -311,9 +311,12 @@ export interface paths {
     put?: never;
     /**
      * Confirm the new address with the token sent to it
-     * @description Switches the address and mails the old one a revert link valid for 7 days. Works without a session, but
-     *     only while the account still has the address and security version the change was requested under: a
-     *     password reset, password change or logout-all in between makes the token `invalid_token`.
+     * @description Switches the address and mails the old one a revert link valid for 7 days. Needs a session of the account
+     *     that requested the change, in any browser and without sudo mode. Without one the answer is
+     *     `401 unauthorized`, with a session of another account `403 wrong_account`; the token stays usable in both
+     *     cases, so the page can let the user sign in and then send it again. It only counts while the account still
+     *     has the address and security version the change was requested under: a password reset, password change or
+     *     logout-all in between makes the token `invalid_token`.
      */
     post: operations["confirmEmailChange"];
     delete?: never;
@@ -996,7 +999,7 @@ export interface components {
         "application/json": components["schemas"]["Error"];
       };
     };
-    /** @description Refused (csrf_failed, origin_forbidden, reauth_required, altcha_*) */
+    /** @description Refused (csrf_failed, origin_forbidden, reauth_required, wrong_account, altcha_*) */
     Forbidden: {
       headers: {
         [name: string]: unknown;
@@ -1481,6 +1484,9 @@ export interface operations {
       };
       /** @description invalid_token */
       400: components["responses"]["BadRequest"];
+      401: components["responses"]["Unauthorized"];
+      /** @description wrong_account */
+      403: components["responses"]["Forbidden"];
       /** @description email_in_use */
       409: components["responses"]["Conflict"];
       429: components["responses"]["RateLimited"];

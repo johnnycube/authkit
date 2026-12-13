@@ -84,7 +84,7 @@ describe("errors", () => {
     expect(e.message).toBe("authkit: network_error");
   });
 
-  it("reports a lost session on /account endpoints only", async () => {
+  it("reports a lost session where one is needed", async () => {
     const onUnauthorized = vi.fn();
     const srv = mockServer({
       getAccount: err(401, "unauthorized"),
@@ -99,6 +99,16 @@ describe("errors", () => {
     expect(onUnauthorized).not.toHaveBeenCalled();
     await expect(t.call("getAccount")).rejects.toMatchObject({ code: "unauthorized" });
     expect(onUnauthorized).toHaveBeenCalledOnce();
+    srv.on("confirmEmailChange", err(401, "unauthorized"));
+    await expect(t.call("confirmEmailChange", { body: { token: "A".repeat(43) } })).rejects.toMatchObject({
+      code: "unauthorized",
+    });
+    expect(onUnauthorized).toHaveBeenLastCalledWith("/auth/email/confirm");
+    srv.on("confirmEmailChange", err(403, "wrong_account"));
+    await expect(t.call("confirmEmailChange", { body: { token: "A".repeat(43) } })).rejects.toMatchObject({
+      code: "wrong_account",
+    });
+    expect(onUnauthorized).toHaveBeenCalledTimes(2);
   });
 });
 

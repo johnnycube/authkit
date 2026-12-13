@@ -61,6 +61,7 @@
       ],
       "action": "Confirmar novo endereço",
       "outro": [
+        "Para confirmar, você precisa ter feito login na sua conta {{.Product}}. Até lá, entre com o endereço atual.",
         "O link é válido por {{.ValidFor}}. Até a confirmação, sua conta mantém o endereço atual.",
         "Se você não fez essa solicitação, pode ignorar este e-mail."
       ]

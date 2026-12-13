@@ -182,7 +182,7 @@ func TestEmailChangeAndRevert(t *testing.T) {
 	}
 	tok := e.mailToken(mail.KindEmailChangeVerify, newEmail)
 	anon := e.client()
-	anon.expect("POST", "/auth/email/confirm", map[string]string{"token": tok}, http.StatusNoContent, nil)
+	c.expect("POST", "/auth/email/confirm", map[string]string{"token": tok}, http.StatusNoContent, nil)
 	var u User
 	c.expect("GET", "/account", nil, http.StatusOK, &u)
 	if u.Email != newEmail {
@@ -218,7 +218,7 @@ func TestEmailChangeConflict(t *testing.T) {
 	// Someone registers the target address before the link is used.
 	r := e.client()
 	r.expect("POST", "/auth/register", map[string]string{"email": target, "password": testPassword, "altcha": r.altcha()}, http.StatusAccepted, nil)
-	r.expect("POST", "/auth/email/confirm", map[string]string{"token": tok}, http.StatusConflict, nil)
+	c.expect("POST", "/auth/email/confirm", map[string]string{"token": tok}, http.StatusConflict, nil)
 }
 
 func TestDeletionCancelByLink(t *testing.T) {

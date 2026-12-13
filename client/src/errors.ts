@@ -17,6 +17,7 @@ export const serverErrorCodes = [
   "altcha_required",
   "altcha_invalid",
   "invalid_token",
+  "wrong_account",
   "invalid_credentials",
   "email_not_verified",
   "invalid_code",

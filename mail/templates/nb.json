@@ -61,6 +61,7 @@
       ],
       "action": "Bekreft ny adresse",
       "outro": [
+        "Du må være logget inn på {{.Product}}-kontoen din for å bekrefte. Frem til da logger du inn med den nåværende adressen.",
         "Lenken er gyldig i {{.ValidFor}}. Til du bekrefter, beholder kontoen den nåværende adressen.",
         "Hvis du ikke ba om dette, kan du se bort fra denne e-posten."
       ]

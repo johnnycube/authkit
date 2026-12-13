@@ -61,6 +61,7 @@
       ],
       "action": "Confirmar nueva dirección",
       "outro": [
+        "Para confirmar, debes haber iniciado sesión en tu cuenta de {{.Product}}. Hasta entonces, inicia sesión con tu dirección actual.",
         "El enlace es válido durante {{.ValidFor}}. Hasta que lo confirmes, tu cuenta mantiene la dirección actual.",
         "Si no lo has solicitado, puedes ignorar este correo."
       ]

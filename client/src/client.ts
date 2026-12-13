@@ -87,6 +87,7 @@ export interface AuthClient {
   changePassword(input: ChangePasswordInput): Promise<void>;
 
   requestEmailChange(email: string): Promise<void>;
+  /** Needs a session of the account that asked: after unauthorized or wrong_account sign in and call it again. */
   confirmEmailChange(token: string): Promise<void>;
   revertEmailChange(token: string): Promise<void>;
 
@@ -243,9 +244,7 @@ export function createAuthClient(opts: AuthClientOptions): AuthClient {
     },
     async confirmEmailChange(token) {
       await t.call("confirmEmailChange", { body: { token } });
-      if (store.get().status === "signed_in") {
-        await changed();
-      }
+      await changed();
     },
     async revertEmailChange(token) {
       await t.call("revertEmailChange", { body: { token } });

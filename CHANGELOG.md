@@ -12,6 +12,8 @@ Security fixes. The server and the verification page have to go live together, b
 version of the other. While they differ, a user who opens a verification link sees an error and is not verified: a
 server at v0.1.0 answers `400 invalid_request` to the new page, and the new server answers `400 password_required` to
 the old one. The link is not used up. Once both are live, the user opens it from the mail again, within its 24 hours.
+The email-change page can follow on its own, since its request is the same. Until then it shows an error to users who
+are signed out or signed in to another account.
 
 Migrations: none.
 
@@ -21,6 +23,10 @@ Migrations: none.
   was registered last. Somebody could register an address they do not own, let its owner open the link, and sign in
   with their own password; a passkey added then survived the owner's password reset. Verifying now needs the mailed
   token and the account's password ([ADR 0009](docs/adr/0009-verification-needs-the-password.md)).
+- **Email change to somebody else's address.** The link to the new address confirmed the change without a session.
+  Somebody could enter another person's address; if that person opened the link, the address belonged to an account the
+  first one could still enter with a passkey or take back with the 7-day revert link. Confirming now needs a session of
+  the account that asked ([ADR 0011](docs/adr/0011-email-change-needs-the-session.md)).
 - **Sudo mode without a new login.** Re-authentication through a provider, and a sign-in through it, opened sudo mode
   although the provider had only used its existing session in that browser. Both now need a new login there, shown by
   `auth_time` in the ID token ([ADR 0010](docs/adr/0010-provider-logins-and-sudo-mode.md)).
@@ -44,6 +50,10 @@ Migrations: none.
   `401 password_mismatch` (nothing is verified, the token stays usable) and `503 server_busy`, and at most 10 attempts
   per account in 5 minutes. A client that sends only the token verifies nothing.
 - **Breaking:** the TypeScript client's `verifyEmail(token)` is now `verifyEmail({ token, password })`.
+- **Breaking:** `POST /auth/email/confirm` needs a session of the account that asked for the change. New answers:
+  `401 unauthorized` without one and `403 wrong_account` with a session of another account. The token stays usable in
+  both cases, and now also after `409 email_in_use`. The mail says that the user has to be signed in. Reverting still
+  needs no session.
 - **Breaking:** `POST /auth/oauth/{provider}/start` with `mode: reauth` answers `400 reauth_unsupported` for plain
   OAuth2 providers such as GitHub. With OpenID Connect providers the result page can get `?error=reauth_not_fresh`.
 - **Breaking:** a sign-in through a provider no longer starts in sudo mode unless the provider confirms a new login or
@@ -68,6 +78,11 @@ Migrations: none.
 - The page at `LinkVerify` asks for the password and sends it with the token; see the Astro example in the README. On
   `password_mismatch` it offers "forgot password", which sets a new password and verifies the address. Tests that post
   to `/auth/verify` send the password too.
+- The page at `LinkEmailChange` needs a signed-in user. It keeps the token while the user signs in, also through a
+  provider, and sends it again afterwards: on `unauthorized` it offers the sign-in, with the old address, and on
+  `wrong_account` a switch to another account. It names the signed-in account and waits for a click. On another device
+  the user signs in there first. The page for the revert link stays as it is.
+- Apps that replace the text of `email_change_verify` through `MailOverlay` say in it that the user has to be signed in.
 - Apps with OAuth providers show texts for `reauth_unsupported` and `reauth_not_fresh`, and offer users who have no
   password, passkey or TOTP a password reset by mail. After it they sign in with the password and can delete the
   account, add a passkey or change the address. This concerns every user who signed up through GitHub or Google.
@@ -101,7 +116,8 @@ The list also holds ordinary accounts. In the audit log, look for users with `pa
 An email change sets `email_verified_at` anew, so a method of a moved account can be older than it. The address of a
 moved account may be the other person's: an answer from it does not prove who the owner is. For 7 days after a change
 the old address is in `authkit.email_tokens` (`purpose = 'email_revert'`, column `email`); later, look in your own
-records.
+records. Revert links from before the update stay valid for their 7 days, also in the hands of somebody who moved their
+account to another person's address; deleting them would lock out owners who need them.
 
 If the method is not the owner's, the owner resets the password, which ends every session, and removes the method in
 the account settings. An owner who is asked for a passkey or a code they do not have cannot get there. Remove it for

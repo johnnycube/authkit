@@ -323,18 +323,23 @@ paths:
         "503": { $ref: "#/components/responses/Busy" }
   /auth/email/confirm:
     post:
-      tags: [recovery]
+      tags: [account]
       operationId: confirmEmailChange
       summary: Confirm the new address with the token sent to it
       description: |
-        Switches the address and mails the old one a revert link valid for 7 days. Works without a session, but
-        only while the account still has the address and security version the change was requested under: a
-        password reset, password change or logout-all in between makes the token `invalid_token`.
-      security: [{ csrf: [] }]
+        Switches the address and mails the old one a revert link valid for 7 days. Needs a session of the account
+        that requested the change, in any browser and without sudo mode. Without one the answer is
+        `401 unauthorized`, with a session of another account `403 wrong_account`; the token stays usable in both
+        cases, so the page can let the user sign in and then send it again. It only counts while the account still
+        has the address and security version the change was requested under: a password reset, password change or
+        logout-all in between makes the token `invalid_token`.
+      security: [{ session: [], csrf: [] }]
       requestBody: { $ref: "#/components/requestBodies/Token" }
       responses:
         "204": { description: Address changed }
         "400": { $ref: "#/components/responses/BadRequest", description: invalid_token }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden", description: wrong_account }
         "409": { $ref: "#/components/responses/Conflict", description: email_in_use }
         "429": { $ref: "#/components/responses/RateLimited" }
   /auth/email/revert:
@@ -961,7 +966,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     Forbidden:
-      description: Refused (csrf_failed, origin_forbidden, reauth_required, altcha_*)
+      description: Refused (csrf_failed, origin_forbidden, reauth_required, wrong_account, altcha_*)
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

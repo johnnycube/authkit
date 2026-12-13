@@ -61,6 +61,7 @@
       ],
       "action": "Confirmer la nouvelle adresse",
       "outro": [
+        "Pour confirmer, vous devez vous connecter à votre compte {{.Product}}. D'ici là, utilisez votre adresse actuelle pour vous connecter.",
         "Ce lien est valable {{.ValidFor}}. Tant que vous n'avez pas confirmé, votre compte conserve son adresse actuelle.",
         "Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet e-mail."
       ]

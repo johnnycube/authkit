@@ -57,7 +57,7 @@ External libraries do the security-critical work: argon2id (`alexedwards/argon2i
 - **Mail tokens** (verify, reset, email change, revert, deletion cancel) are the same kind of token, stored hashed
   with purpose, target address, the account's address and security version at issue time and expiry, consumed
   atomically (`UPDATE … WHERE used_at IS NULL … RETURNING`). Verifying also needs the account's password (ADR 0009).
-  Email change and revert follow ADR 0006.
+  Email change and revert follow ADR 0006; confirming also needs a session of the account that asked (ADR 0011).
 - **Flows** hold short-lived server state keyed by a token: pending logins between factors (cookie), WebAuthn
   ceremonies (`ceremony_id` in the body) and OAuth state, nonce and PKCE verifier (cookie bound to the browser).
 - **Writes after a checked credential** (session, password, passkey, TOTP, provider link, restore, deletion request)

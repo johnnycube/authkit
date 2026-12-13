@@ -72,24 +72,49 @@ func (a *Auth) sendEmailChange(ctx context.Context, u db.AuthkitUser, email stri
 	return nil
 }
 
-// handleEmailConfirm needs no session, so the link works on any device, but the token only counts while the
-// account still has the address and security version it was requested under: a password reset, password change
-// or logout-all in between voids it.
-func (a *Auth) handleEmailConfirm(w http.ResponseWriter, r *http.Request) {
+// handleEmailConfirm needs a session of the account that asked for the change: the link alone proves the mailbox, and a
+// click by somebody whose address another person entered would put it on that person's account. Both checks come before
+// the token is used up, so the link still works after signing in. See docs/adr/0011-email-change-needs-the-session.md.
+func (a *Auth) handleEmailConfirm(w http.ResponseWriter, r *http.Request, p *principal) {
 	var req tokenRequest
 	if !decode(w, r, &req) || !a.allow(w, r, ruleTokenIP, a.ipKey(r)) {
 		return
 	}
-	t, ok := a.consumeToken(w, r, req.Token, purposeEmailChange)
+	t, ok := a.peekToken(w, r, req.Token, purposeEmailChange)
 	if !ok {
 		return
 	}
+	// Only who holds the mailed link gets here, so a code of its own gives nothing away and lets the page offer to
+	// switch accounts. It must not say which account or address is meant.
+	if t.UserID != p.user.ID {
+		writeError(w, http.StatusForbidden, "wrong_account")
+		return
+	}
 	ctx := r.Context()
-	var u db.AuthkitUser
+	revert, err := a.confirmEmail(ctx, p.user, t)
+	switch {
+	// A reset, password change or logout-all since the request voids the link, so signing in again would not help.
+	case errors.Is(err, errStaleUser), errors.Is(err, errStaleToken), errors.Is(err, pgx.ErrNoRows):
+		writeError(w, http.StatusBadRequest, "invalid_token")
+		return
+	case isUniqueViolation(err):
+		writeError(w, http.StatusConflict, "email_in_use")
+		return
+	case err != nil:
+		a.internalError(w, r, err)
+		return
+	}
+	a.audit(ctx, "email_changed", p.user.ID)
+	a.sendMail(mail.KindEmailChangeNotice, p.user.ID, p.user.Language, p.user.Email, mail.Data{
+		Link: a.cfg.tokenLink(LinkEmailRevert, p.user.Language, revert), Email: p.user.Email, NewEmail: t.Email, ValidFor: a.cfg.RevertTTL})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// confirmEmail uses the link up and moves u to the new address. It returns a revert token for the old one.
+func (a *Auth) confirmEmail(ctx context.Context, u db.AuthkitUser, t db.AuthkitEmailToken) (string, error) {
 	var revert string
-	err := a.inTx(ctx, func(q *db.Queries, _ pgx.Tx) error {
-		var err error
-		if u, err = q.LockUser(ctx, t.UserID); err != nil {
+	err := a.inUserTx(ctx, u, func(q *db.Queries, _ pgx.Tx) error {
+		if _, err := q.ConsumeEmailToken(ctx, db.ConsumeEmailTokenParams{TokenHash: t.TokenHash, Purpose: purposeEmailChange, Now: a.now()}); err != nil {
 			return err
 		}
 		if t.SecurityVersion != u.SecurityVersion || t.PreviousEmail == nil || *t.PreviousEmail != u.Email {
@@ -101,29 +126,17 @@ func (a *Auth) handleEmailConfirm(w http.ResponseWriter, r *http.Request) {
 		if err := q.DeleteUserEmailTokens(ctx, db.DeleteUserEmailTokensParams{UserID: u.ID, Purpose: purposeEmailChange}); err != nil {
 			return err
 		}
+		var err error
 		revert, err = a.issueEmailToken(ctx, q, u.ID, purposeEmailRevert, u.Email, &t.CreatedAt)
 		return err
 	})
-	switch {
-	case errors.Is(err, errStaleToken), errors.Is(err, pgx.ErrNoRows):
-		writeError(w, http.StatusBadRequest, "invalid_token")
-		return
-	case isUniqueViolation(err):
-		writeError(w, http.StatusConflict, "email_in_use")
-		return
-	case err != nil:
-		a.internalError(w, r, err)
-		return
-	}
-	a.audit(ctx, "email_changed", u.ID)
-	a.sendMail(mail.KindEmailChangeNotice, u.ID, u.Language, u.Email, mail.Data{
-		Link: a.cfg.tokenLink(LinkEmailRevert, u.Language, revert), Email: u.Email, NewEmail: t.Email, ValidFor: a.cfg.RevertTTL})
-	w.WriteHeader(http.StatusNoContent)
+	return revert, err
 }
 
-// handleEmailRevert hands the account back to the old mailbox: it restores the address, signs out everywhere,
-// removes the password and every passkey, TOTP and OAuth link added since the change was requested, and mails a
-// password link to the restored address. See docs/adr/0006-email-change-and-revert.md.
+// handleEmailRevert hands the account back to the old mailbox, without a session because its owner may have lost
+// access: it restores the address, signs out everywhere, removes the password and every passkey, TOTP and OAuth link
+// added since the change was requested, and mails a password link to the restored address. See
+// docs/adr/0006-email-change-and-revert.md.
 func (a *Auth) handleEmailRevert(w http.ResponseWriter, r *http.Request) {
 	var req tokenRequest
 	if !decode(w, r, &req) || !a.allow(w, r, ruleTokenIP, a.ipKey(r)) {

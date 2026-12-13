@@ -10,7 +10,7 @@ export interface CallInput<K extends OperationId> {
 export interface TransportOptions {
   baseUrl: string;
   fetch?: typeof fetch | undefined;
-  /** Called with the path when an /account endpoint answers 401 unauthorized; the call fails once it is done. */
+  /** Called with the path when an endpoint that needs a session answers 401 unauthorized; the call fails once it is done. */
   onUnauthorized?: ((path: string) => unknown) | undefined;
 }
 
@@ -142,11 +142,16 @@ export class Transport {
       retryAfter: Number.isFinite(retry) ? retry : undefined,
       altchaRequired: isRecord(body) && body["altcha_required"] === true,
     });
-    if (res.status === 401 && code === "unauthorized" && path.startsWith("/account")) {
+    if (res.status === 401 && code === "unauthorized" && needsSession(path)) {
       await this.onUnauthorized?.(path);
     }
     throw err;
   }
+}
+
+// Confirming an email change is the one mail link that needs a session.
+function needsSession(path: string): boolean {
+  return path.startsWith("/account") || path === routes.confirmEmailChange.path;
 }
 
 async function readJSON(res: Response): Promise<unknown> {

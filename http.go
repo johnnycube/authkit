@@ -68,7 +68,7 @@ func (a *Auth) routeTable() []route {
 		pub("POST /auth/logout", a.handleLogout),
 		pub("POST /auth/password/reset", a.handleResetRequest),
 		pub("POST /auth/password/reset/confirm", a.handleResetConfirm),
-		pub("POST /auth/email/confirm", a.handleEmailConfirm),
+		acct("POST /auth/email/confirm", a.handleEmailConfirm),
 		pub("POST /auth/email/revert", a.handleEmailRevert),
 		pub("POST /auth/deletion/cancel", a.handleDeletionCancel),
 		pub("GET /auth/oauth/providers", a.handleOAuthProviders),

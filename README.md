@@ -214,7 +214,7 @@ language, e.g. `/{lang}/verify`) or completely with `Config.Link`:
 |---|---|---|
 | verify | `/verify` | asks for the password, then `POST /auth/verify` with token and password |
 | reset | `/reset-password` | `POST /auth/password/reset/confirm` |
-| email_change | `/email-change` | `POST /auth/email/confirm` |
+| email_change | `/email-change` | `POST /auth/email/confirm`, signed in to the account that asked |
 | email_revert | `/email-revert` | `POST /auth/email/revert` |
 | deletion_cancel | `/cancel-deletion` | `POST /auth/deletion/cancel` |
 | login | `/login` | linked from the "account exists" mail |
@@ -235,7 +235,10 @@ language, e.g. `/{lang}/verify`) or completely with `Config.Link`:
 5. `POST /auth/verify` answers `401 password_mismatch` when the password is not the account's, for instance because
    somebody else registered the address last. Nothing is verified and the link stays valid: offer "forgot password",
    which sets a new password and verifies the address.
-6. Endpoints that hash a password may answer `503 server_busy` with `Retry-After` under load; retry after it.
+6. `POST /auth/email/confirm` needs a session of the account that asked for the change. On `401 unauthorized` let the
+   user sign in, with the old address, and on `403 wrong_account` with another account; then send the token again, it
+   stays valid. Keep it until then, also when a sign-in leaves the page, and drop it on `invalid_token`.
+7. Endpoints that hash a password may answer `503 server_busy` with `Retry-After` under load; retry after it.
 
 All errors are `{"error": "<code>"}`; [`api/openapi.yaml`](api/openapi.yaml) lists the codes per endpoint.
 
@@ -298,11 +301,12 @@ logged and reported, not retried; users recover with "resend verification" or a 
 
 ### Email change and revert
 
-A change needs sudo mode and a link to the new address (24 h). The link works without a session, but only while
-the account still has the address and security version it was requested under: a password reset, password change
-or logout-all cancels the pending change. The old address gets a 7-day revert link that restores the address,
-signs out everywhere, removes the password and every passkey, TOTP setup and OAuth link added since the change was
-requested, and mails a link to set a new password ([ADR 0006](docs/adr/0006-email-change-and-revert.md)).
+A change needs sudo mode and a link to the new address (24 h). The link works in any browser that is signed in to the
+account ([ADR 0011](docs/adr/0011-email-change-needs-the-session.md)), and only while the account still has the address
+and security version it was requested under: a password reset, password change or logout-all cancels the pending
+change. The old address gets a 7-day revert link, which needs no session; it restores the address, signs out
+everywhere, removes the password and every passkey, TOTP setup and OAuth link added since the change was requested,
+and mails a link to set a new password ([ADR 0006](docs/adr/0006-email-change-and-revert.md)).
 
 ### OAuth providers
 
@@ -481,7 +485,7 @@ await auth.withReauth(() => auth.requestDeletion(), () => auth.reauth({ password
   in plain JS (`get()`, `refresh()`). Its state is `{ status: "unknown" | "signed_in" | "signed_out", account }`;
   the first subscription in a browser loads `GET /account`, a successful login sets it from the response (which
   carries the full account), account changes refresh it, `signIn(account)` sets it by hand, logout, deletion,
-  password reset and email revert clear it. After a 401 from `/account/*` the client asks
+  password reset and email revert clear it. After a 401 from an endpoint that needs a session the client asks
   `GET /account` once and clears the store if that answers 401 too; with any other answer, or none, the state stays.
 - **ALTCHA**: `auth.solveAltcha()` fetches a challenge and solves it (main thread, or Web Workers with
   `{ createWorker }`); the solver loads lazily, or import it from `@johnnycube/authkit-client/altcha`. With the widget,

@@ -66,6 +66,23 @@ func TestRenderDetails(t *testing.T) {
 	}
 }
 
+// the link only works in a signed-in browser, so the mail has to say so in every language.
+func TestEmailChangeMailAsksToSignIn(t *testing.T) {
+	r := newTestRenderer(t)
+	for lang, want := range map[string]string{
+		"de": "angemeldet", "en": "signed in", "es": "iniciado sesión", "fr": "vous connecter", "it": "effettuato l'accesso",
+		"ja": "ログイン", "nb": "logget inn", "pt": "feito login", "zh": "登录",
+	} {
+		m, err := r.Render(KindEmailChangeVerify, lang, "b@example.com", Data{Link: "https://example.com/c#token=abc", ValidFor: 24 * time.Hour, NewEmail: "b@example.com"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.Language != lang || !strings.Contains(m.Text, want) {
+			t.Errorf("%s: no word about signing in:\n%s", lang, m.Text)
+		}
+	}
+}
+
 func TestOverlay(t *testing.T) {
 	overlay := fstest.MapFS{
 		"en.json":          {Data: []byte(`{"greeting":"Hi there,","units":{"hour":"one hour"},"messages":{"verify_email":{"subject":"Welcome to {{.Product}}","intro":["Custom."],"action":"Go","outro":[]}}}`)},
