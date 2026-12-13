@@ -29,7 +29,8 @@ one database, no token juggling, and security defaults that are hard to get righ
   list and revocation, sign out everywhere, re-authentication (sudo mode), GDPR export, deletion with a 14-day
   grace period and restore.
 - **Abuse protection**: per-IP rate limits, ALTCHA proof of work after repeated failures, a doubling per-IP delay,
-  bounded password hashing, no account lockout and no account enumeration.
+  bounded password hashing, no account lockout, and forms that do not tell whether an address has an account (with one
+  [limit](#abuse-protection)).
 - **Integration**: middleware for the host's own routes (`RequireUser`, `OptionalUser`), credentialed CORS, CSRF
   and Origin protection, security headers, lifecycle hooks, an observer for metrics, transactional mails in nine
   languages, embedded migrations, background purge jobs.
@@ -48,7 +49,8 @@ one database, no token juggling, and security defaults that are hard to get righ
 - **Secrets at rest**: passwords as argon2id, every token as a keyed hash, TOTP secrets encrypted with AES-256-GCM.
 - **Mail links** carry single-use tokens in the URL fragment, so they never reach access logs or `Referer` headers.
 - **Failed logins** escalate to ALTCHA and a per-IP delay instead of locking accounts; second factors escalate per
-  account. Registration, reset and resend answer before doing the work, so timing does not reveal accounts.
+  account. Registration, reset, resend and email change answer before doing the work, so timing does not reveal
+  accounts.
 - **Verifying an address** needs the mailed link and the account's password, so nobody activates a password that
   somebody else registered for their address ([ADR 0009](docs/adr/0009-verification-needs-the-password.md)).
 - **Accounts are never linked by email**: OAuth creates accounts only from provider-verified addresses and links
@@ -285,7 +287,11 @@ logged and reported, not retried; users recover with "resend verification" or a 
   `503 server_busy`. Unknown accounts run a dummy hash through the same queue.
 - Reset and resend each allow 3 mails an hour per address and count only after their ALTCHA was accepted, so nobody
   uses the limit up for free. Verifying an address allows 10 password attempts per account in 5 minutes.
-- Register, reset and resend answer before doing the account work, so timing does not reveal accounts.
+- Register, reset, resend and email change answer alike for every address and before doing the account work, so neither
+  the answer nor its time reveals accounts. One way to find out remains: somebody who registers an address and then
+  signs in with the password they chose gets `403 email_not_verified`, but `401 invalid_credentials` if the address
+  already has a verified account. Each try needs an ALTCHA, counts against 10 registrations an hour per IP, and sends
+  a mail to the address.
 
 ### Email change and revert
 

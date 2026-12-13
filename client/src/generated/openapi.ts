@@ -521,7 +521,8 @@ export interface paths {
     put?: never;
     /**
      * Mail a confirmation link to a new address (sudo)
-     * @description Always 202 for a valid, different address; a taken address gets no mail.
+     * @description Always 202 for a valid, different address; a taken address gets no mail. The account work runs after the
+     *     response.
      */
     post: operations["requestEmailChange"];
     delete?: never;

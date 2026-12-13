@@ -70,9 +70,9 @@ External libraries do the security-critical work: argon2id (`alexedwards/argon2i
   doubling delay, never an account lockout; failed second factors count per account in `users.mfa_failures` and
   escalate to ALTCHA plus a doubling delay; argon2id runs behind a semaphore (`MaxConcurrentHashes`), answering
   `503 server_busy` when the queue times out.
-- **Mail and registration**: register, reset and resend answer first and do the account work and mail rendering on a
-  tracked goroutine, so response times do not reveal whether an account exists; `Close` waits for it on shutdown.
-  Mail is at most once.
+- **Mail and registration**: register, reset, resend and email change answer first and do the account work and mail
+  rendering on a tracked goroutine, so response times do not reveal whether an account exists; `Close` waits for it on
+  shutdown. Mail is at most once.
 - **Jobs** run under `pg_try_advisory_lock`: purge unverified accounts after 7 days and deleted accounts after the
   14-day grace (each user in its own transaction with `OnUserDeleted`, then the final mail; a failing user is
   counted in `JobReport.PurgeFailed`, skipped by a keyset cursor and retried next run), and delete expired sessions,

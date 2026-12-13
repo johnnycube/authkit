@@ -29,6 +29,9 @@ Migrations: none.
 - **Blocked password resets.** Requests without a proof of work used up the limit of 3 mails an hour for an address on
   `POST /auth/password/reset` and `POST /auth/verify/resend`. Only requests with an accepted ALTCHA count now, and each
   of the two has its own limit, so resends, which send nothing for a verified account, no longer block resets.
+- **Email change revealed accounts.** `POST /account/email` took longer for a free address than for a taken one, and
+  only a free one voided the link of an earlier request. It now answers before the work and voids the link in both
+  cases; a storage failure in that work is logged instead of answered with `500`.
 
 ### Changed
 

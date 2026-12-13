@@ -3,6 +3,7 @@ package authkit
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
@@ -28,23 +29,47 @@ func (a *Auth) handleEmailChange(w http.ResponseWriter, r *http.Request, p *prin
 	if !a.allow(w, r, ruleMailAccount, "user:"+p.user.ID.String()) {
 		return
 	}
-	// A taken address gets no mail; the answer stays the same so the endpoint does not reveal accounts.
-	_, err := a.q.GetUserByEmail(r.Context(), email)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		tok, err := a.newEmailToken(r.Context(), a.q, p.user.ID, purposeEmailChange, email)
-		if err != nil {
-			a.internalError(w, r, err)
-			return
+	// After the response, so neither the answer nor its timing reveals whether the new address is taken.
+	a.background(r.Context(), func(ctx context.Context) {
+		if err := a.sendEmailChange(ctx, p.user, email); err != nil {
+			a.log.ErrorContext(ctx, "authkit: email change request", slog.Any("err", err))
 		}
-		a.sendMail(mail.KindEmailChangeVerify, p.user.ID, p.user.Language, email, mail.Data{
-			Link: a.cfg.tokenLink(LinkEmailChange, p.user.Language, tok), NewEmail: email, ValidFor: a.cfg.EmailChangeTTL})
-	case err != nil:
-		a.internalError(w, r, err)
-		return
-	}
+	})
 	a.audit(r.Context(), "email_change_requested", p.user.ID)
 	writeJSON(w, http.StatusAccepted, accepted)
+}
+
+// sendEmailChange mails a confirmation link to a free address; a taken one gets no mail.
+func (a *Auth) sendEmailChange(ctx context.Context, u db.AuthkitUser, email string) error {
+	var tok string
+	err := a.inTx(ctx, func(q *db.Queries, _ pgx.Tx) error {
+		cur, err := q.LockUser(ctx, u.ID)
+		if err != nil {
+			return err
+		}
+		// A reset, password change or logout-all since the request voids it, like a token issued before.
+		if cur.SecurityVersion != u.SecurityVersion || cur.Email != u.Email {
+			return errStaleToken
+		}
+		// The older link dies in both cases; if it survived only for a taken address, it would tell the two apart.
+		if err := q.DeleteUserEmailTokens(ctx, db.DeleteUserEmailTokensParams{UserID: u.ID, Purpose: purposeEmailChange}); err != nil {
+			return err
+		}
+		if _, err := q.GetUserByEmail(ctx, email); !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		tok, err = a.newEmailToken(ctx, q, u.ID, purposeEmailChange, email)
+		return err
+	})
+	if errors.Is(err, errStaleToken) || errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil || tok == "" {
+		return err
+	}
+	a.sendMail(mail.KindEmailChangeVerify, u.ID, u.Language, email, mail.Data{
+		Link: a.cfg.tokenLink(LinkEmailChange, u.Language, tok), NewEmail: email, ValidFor: a.cfg.EmailChangeTTL})
+	return nil
 }
 
 // handleEmailConfirm needs no session, so the link works on any device, but the token only counts while the

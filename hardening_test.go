@@ -199,3 +199,80 @@ func TestVerifyAttemptsHaveTheirOwnLimit(t *testing.T) {
 		c.expect("POST", "/account/reauth", map[string]string{"password": testPassword}, http.StatusOK, nil)
 	}
 }
+
+// the fate of the older link does not tell whether the newer address is taken.
+func TestEmailChangeDropsOlderLink(t *testing.T) {
+	e := newEnv(t)
+	taken := e.signup(e.client())
+	for name, to := range map[string]string{"taken": taken, "free": uniqueEmail()} {
+		c, _ := e.loggedIn()
+		older := uniqueEmail()
+		c.expect("POST", "/account/email", map[string]string{"email": older}, http.StatusAccepted, nil)
+		link := e.mailToken(mail.KindEmailChangeVerify, older)
+		c.expect("POST", "/account/email", map[string]string{"email": to}, http.StatusAccepted, nil)
+		if r := c.do("POST", "/auth/email/confirm", map[string]string{"token": link}); r.errCode() != "invalid_token" {
+			t.Errorf("%s: older link answers %d %s", name, r.StatusCode, r.body)
+		}
+	}
+}
+
+// the email change answers before the work that only a free address causes.
+func TestEmailChangeAnswersBeforeTheWork(t *testing.T) {
+	e := newEnv(t)
+	taken := e.signup(e.client())
+	c, _ := e.loggedIn()
+	for name, to := range map[string]string{"taken": taken, "free": uniqueEmail()} {
+		t.Run(name, func(t *testing.T) {
+			// Holding the token table stops the work, not the answer.
+			tx, err := e.pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(t.Context()) }()
+			if _, err := tx.Exec(t.Context(), "LOCK TABLE authkit.email_tokens IN ACCESS EXCLUSIVE MODE"); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan resp, 1)
+			go func() { done <- c.doNoWait("POST", "/account/email", map[string]string{"email": to}) }()
+			select {
+			case r := <-done:
+				if r.StatusCode != http.StatusAccepted {
+					t.Fatalf("%d %s", r.StatusCode, r.body)
+				}
+			case <-time.After(5 * time.Second):
+				t.Error("the answer waits for the account work")
+				_ = tx.Rollback(t.Context())
+				<-done
+			}
+		})
+	}
+}
+
+// a recovery that overtakes the deferred work voids the change like one that follows it.
+func TestEmailChangeVoidedWhileDeferred(t *testing.T) {
+	e := newEnv(t)
+	c, email := e.loggedIn()
+	requested := e.user(email)
+	c.expect("POST", "/account/logout-all", nil, http.StatusNoContent, nil)
+	next := uniqueEmail()
+	if err := e.a.sendEmailChange(t.Context(), requested, next); err != nil {
+		t.Fatal(err)
+	}
+	e.a.bg.Wait()
+	if e.mailer.Count(mail.KindEmailChangeVerify, next) != 0 {
+		t.Fatal("change confirmed after logout-all")
+	}
+}
+
+// the deferred work cannot answer any more, so its failures are logged.
+func TestEmailChangeFailureIsLogged(t *testing.T) {
+	e := newEnv(t)
+	c, _ := e.loggedIn()
+	if _, err := e.pool.Exec(t.Context(), "DROP TABLE authkit.email_tokens CASCADE"); err != nil {
+		t.Fatal(err)
+	}
+	c.expect("POST", "/account/email", map[string]string{"email": uniqueEmail()}, http.StatusAccepted, nil)
+	if !strings.Contains(e.logs.String(), "authkit: email change request") {
+		t.Fatal("failure not logged")
+	}
+}
