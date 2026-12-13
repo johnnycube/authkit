@@ -481,7 +481,8 @@ await auth.withReauth(() => auth.requestDeletion(), () => auth.reauth({ password
   in plain JS (`get()`, `refresh()`). Its state is `{ status: "unknown" | "signed_in" | "signed_out", account }`;
   the first subscription in a browser loads `GET /account`, a successful login sets it from the response (which
   carries the full account), account changes refresh it, `signIn(account)` sets it by hand, logout, deletion,
-  password reset, email revert and a 401 from `/account/*` clear it.
+  password reset and email revert clear it. After a 401 from `/account/*` the client asks
+  `GET /account` once and clears the store if that answers 401 too; with any other answer, or none, the state stays.
 - **ALTCHA**: `auth.solveAltcha()` fetches a challenge and solves it (main thread, or Web Workers with
   `{ createWorker }`); the solver loads lazily, or import it from `@johnnycube/authkit-client/altcha`. With the widget,
   use `<altcha-widget challenge={auth.altchaChallengeUrl}>` and take `detail.payload` from its `verified` event.

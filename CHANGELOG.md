@@ -52,6 +52,9 @@ Migrations: none.
 - A passkey as second factor needs user verification. Registering one always did, so this concerns only people whose
   device can no longer verify them, for example because the screen lock was turned off. They use a TOTP or recovery
   code, or turn it on again. Without either, an operator has to delete the passkey, since a password reset keeps it.
+- The TypeScript client asks `GET /account` once when another call that needs a session answers `401 unauthorized`,
+  before it reports the session as ended, and only if that answers `401` too. A change that meets a password change in
+  another tab gets that answer although the session goes on; it can be repeated.
 - `POST /auth/password/reset/confirm` answers `400 invalid_token` instead of `500` when the account is deleted at that
   moment.
 - `authkittest`: `Client.SignUp` sends the password when it verifies the address.

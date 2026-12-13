@@ -289,6 +289,32 @@ describe("account", () => {
     expect(prompt).toHaveBeenCalledOnce();
   });
 
+  it("checks the session before it reports it as ended", async () => {
+    await client.session.refresh();
+    srv.on("enrollTotp", err(401, "unauthorized"));
+    await expect(client.enrollTotp()).rejects.toMatchObject({ code: "unauthorized" });
+    expect(client.session.get().status).toBe("signed_in");
+
+    const loads = () => srv.calls.filter((c) => c.operationId === "getAccount").length;
+    const before = loads();
+    srv.on("getAccount", err(401, "unauthorized"));
+    await expect(client.enrollTotp()).rejects.toMatchObject({ code: "unauthorized" });
+    expect(client.session.get().status).toBe("signed_out");
+    expect(loads()).toBe(before + 1);
+
+    srv.on("getAccount", { status: 200, body: fx.account });
+    await client.session.refresh();
+    // No answer about the session is no reason to end it.
+    const offline = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    for (const answer of [err(500, "internal"), err(429, "rate_limited"), offline]) {
+      srv.on("getAccount", answer);
+      await expect(client.enrollTotp()).rejects.toMatchObject({ code: "unauthorized" });
+      expect(client.session.get().status).toBe("signed_in");
+    }
+  });
+
   it("schedules deletion, exports data", async () => {
     await client.session.refresh();
     expect(await client.requestDeletion()).toBe(fx.now);

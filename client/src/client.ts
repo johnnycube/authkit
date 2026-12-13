@@ -134,7 +134,11 @@ export interface AuthClient {
 export function createAuthClient(opts: AuthClientOptions): AuthClient {
   const wa = opts.webauthn ?? browserWebAuthn;
   let session: SessionStore | undefined;
-  const t = new Transport({ baseUrl: opts.baseUrl, fetch: opts.fetch, onUnauthorized: () => session?.clear() });
+  // A write that a password change in another tab overtakes gets 401 too, while the session goes on: ask once. Only
+  // a 401 to that question ends it; without an answer the state stays.
+  const onUnauthorized = (path: string) =>
+    path === "/account" ? session?.clear() : session?.refresh().catch(() => undefined);
+  const t = new Transport({ baseUrl: opts.baseUrl, fetch: opts.fetch, onUnauthorized });
   const store = createSessionStore({ load: () => t.call("getAccount"), autoRefresh: opts.autoRefresh });
   session = store;
   const navigate =
