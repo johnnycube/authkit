@@ -16,7 +16,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
-const mailpitImage = "docker.io/axllent/mailpit:v1.34@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e"
+const mailpitImage = "docker.io/axllent/mailpit:v1.34@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d"
 
 func TestNewSMTPValidation(t *testing.T) {
 	if _, err := NewSMTP(SMTPConfig{}); err == nil {
