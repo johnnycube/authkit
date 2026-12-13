@@ -282,6 +282,7 @@ var (
 	ruleMailIP      = ratelimit.Rule{Name: "mail-ip", Tokens: 10, Interval: time.Hour}
 	ruleMailAccount = ratelimit.Rule{Name: "mail-account", Tokens: 3, Interval: time.Hour}
 	ruleTokenIP     = ratelimit.Rule{Name: "token-ip", Tokens: 30, Interval: 5 * time.Minute}
+	ruleVerify      = ratelimit.Rule{Name: "verify", Tokens: 10, Interval: 5 * time.Minute}
 	ruleFactor      = ratelimit.Rule{Name: "factor", Tokens: 10, Interval: 5 * time.Minute}
 	rulePasskeyIP   = ratelimit.Rule{Name: "passkey-ip", Tokens: 30, Interval: 5 * time.Minute}
 )

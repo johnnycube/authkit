@@ -17,6 +17,11 @@ WHERE id = @id AND email_verified_at IS NULL;
 UPDATE authkit.users SET email_verified_at = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
 WHERE id = @id AND email_verified_at IS NULL AND email = @email;
 
+-- name: VerifyEmailWithPassword :execrows
+-- Only while password_hash is still the one the caller compared: a registration in between replaces it.
+UPDATE authkit.users SET email_verified_at = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
+WHERE id = @id AND email_verified_at IS NULL AND email = @email AND password_hash = @password_hash;
+
 -- name: UpdateUserPassword :exec
 UPDATE authkit.users SET password_hash = @password_hash, updated_at = sqlc.arg(now)::timestamptz WHERE id = @id;
 

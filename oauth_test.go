@@ -316,7 +316,7 @@ func TestOAuthUnverifiedEmailNeverCreatesAccount(t *testing.T) {
 
 	victim := e.client()
 	victim.expect("POST", "/auth/register", map[string]string{"email": victimEmail, "password": testPassword, "altcha": victim.altcha()}, http.StatusAccepted, nil)
-	victim.expect("POST", "/auth/verify", map[string]string{"token": e.mailToken(mail.KindVerifyEmail, victimEmail)}, http.StatusNoContent, nil)
+	victim.expect("POST", "/auth/verify", map[string]string{"token": e.mailToken(mail.KindVerifyEmail, victimEmail), "password": testPassword}, http.StatusNoContent, nil)
 	victim.expect("POST", "/auth/login", map[string]string{"email": victimEmail, "password": testPassword}, http.StatusOK, nil)
 
 	attacker2 := e.client()
@@ -342,7 +342,7 @@ func TestUnverifiedAccountDropsAttachedFactors(t *testing.T) {
 			c := e.client()
 			if via == "register" {
 				c.expect("POST", "/auth/register", map[string]string{"email": email, "password": testPassword, "altcha": c.altcha()}, http.StatusAccepted, nil)
-				c.expect("POST", "/auth/verify", map[string]string{"token": e.mailToken(mail.KindVerifyEmail, email)}, http.StatusNoContent, nil)
+				c.expect("POST", "/auth/verify", map[string]string{"token": e.mailToken(mail.KindVerifyEmail, email), "password": testPassword}, http.StatusNoContent, nil)
 			} else {
 				c.expect("POST", "/auth/password/reset", map[string]string{"email": email, "altcha": c.altcha()}, http.StatusAccepted, nil)
 				c.expect("POST", "/auth/password/reset/confirm", map[string]string{"token": e.mailToken(mail.KindPasswordReset, email), "password": testPassword}, http.StatusNoContent, nil)

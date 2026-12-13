@@ -56,7 +56,8 @@ External libraries do the security-critical work: argon2id (`alexedwards/argon2i
   5 minutes.
 - **Mail tokens** (verify, reset, email change, revert, deletion cancel) are the same kind of token, stored hashed
   with purpose, target address, the account's address and security version at issue time and expiry, consumed
-  atomically (`UPDATE … WHERE used_at IS NULL … RETURNING`). Email change and revert follow ADR 0006.
+  atomically (`UPDATE … WHERE used_at IS NULL … RETURNING`). Verifying also needs the account's password (ADR 0009).
+  Email change and revert follow ADR 0006.
 - **Flows** hold short-lived server state keyed by a token: pending logins between factors (cookie), WebAuthn
   ceremonies (`ceremony_id` in the body) and OAuth state, nonce and PKCE verifier (cookie bound to the browser).
 - **Writes after a checked credential** (session, password, passkey, TOTP, provider link, restore, deletion request)
@@ -84,7 +85,8 @@ External libraries do the security-critical work: argon2id (`alexedwards/argon2i
 3. Deletion locks immediately and purges after a 14-day grace period that a login or the mailed link can end
    (ADR 0004).
 4. The revert link of an email change evicts whoever changed it (ADR 0006); OAuth creates accounts only from
-   provider-verified addresses (ADR 0007).
+   provider-verified addresses (ADR 0007), and a verification link activates no password its opener does not know
+   (ADR 0009).
 5. The Go API, env names, HTTP contract and TS client are one versioned surface (ADR 0008).
 
 The threat model and the security guarantees are in [security.md](security.md); the decisions are indexed in

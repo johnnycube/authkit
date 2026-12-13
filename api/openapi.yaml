@@ -97,14 +97,30 @@ paths:
     post:
       tags: [registration]
       operationId: verifyEmail
-      summary: Confirm the address with the token from the verification mail
-      description: Does not sign in; the user logs in afterwards.
+      summary: Confirm the address with the token from the verification mail and the account's password
+      description: |
+        Does not sign in; the user logs in afterwards. The address is verified only when the password is the one the
+        account was registered with, so that a link never activates a password somebody else chose. After
+        `password_mismatch` nothing is verified and the token stays usable; offer "forgot password", which sets a
+        new password and verifies the address. At most 10 attempts per account in 5 minutes.
       security: [{ csrf: [] }]
-      requestBody: { $ref: "#/components/requestBodies/Token" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, password]
+              properties:
+                token: { $ref: "#/components/schemas/MailToken" }
+                password: { type: string }
       responses:
         "204": { description: Verified }
-        "400": { $ref: "#/components/responses/BadRequest", description: invalid_token }
+        "400": { $ref: "#/components/responses/BadRequest", description: "password_required, invalid_token" }
+        "401": { $ref: "#/components/responses/Unauthorized", description: password_mismatch }
         "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Busy" }
   /auth/verify/resend:
     post:
       tags: [registration]

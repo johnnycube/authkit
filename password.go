@@ -61,7 +61,7 @@ func (a *Auth) handleResetConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Only a live token earns an argon2id run; junk tokens cost a lookup.
-	if !a.peekToken(w, r, req.Token, purposeReset) {
+	if _, ok := a.peekToken(w, r, req.Token, purposeReset); !ok {
 		return
 	}
 	ctx := r.Context()

@@ -350,6 +350,23 @@ func TestLogoutAllWaitsForOtherWriters(t *testing.T) {
 	}
 }
 
+// a verification that meets the purge of its account finds neither, like one that comes after it.
+func TestPurgeOvertakesVerification(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	c, email := e.client(), uniqueEmail()
+	c.register(email, testPassword)
+	tok := e.mailToken(mail.KindVerifyEmail, email)
+	id := e.user(email).ID
+	got := e.overtake("SELECT 1 FROM authkit.users WHERE id = $1 FOR UPDATE", id, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "DELETE FROM authkit.users WHERE id = $1", id)
+		return err
+	}, c.send("POST", "/auth/verify", map[string]string{"token": tok, "password": testPassword}))
+	if got != "invalid_token" {
+		t.Fatalf("verification: %s", got)
+	}
+}
+
 // a reset that meets the deletion of its account finds no account, like one that comes after it.
 func TestPurgeOvertakesReset(t *testing.T) {
 	e := newEnv(t)

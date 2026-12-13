@@ -8,10 +8,19 @@ version.
 
 ## [Unreleased]
 
+Security fixes. The server and the verification page have to go live together, because neither works with the older
+version of the other. While they differ, a user who opens a verification link sees an error and is not verified: a
+server at v0.1.0 answers `400 invalid_request` to the new page, and the new server answers `400 password_required` to
+the old one. The link is not used up. Once both are live, the user opens it from the mail again, within its 24 hours.
+
 Migrations: none.
 
 ### Security
 
+- **Account takeover through registration.** A verification link confirmed the address together with whatever password
+  was registered last. Somebody could register an address they do not own, let its owner open the link, and sign in
+  with their own password; a passkey added then survived the owner's password reset. Verifying now needs the mailed
+  token and the account's password ([ADR 0009](docs/adr/0009-verification-needs-the-password.md)).
 - **Requests that outlived a password reset.** A request under way while the owner reset or changed the password,
   signed out everywhere or reverted an email change could still finish: a password change replaced the new password, a
   sign-in got a session, and a passkey, a provider, TOTP or a deletion request went through. Such a request now fails
@@ -20,8 +29,72 @@ Migrations: none.
 
 ### Changed
 
+- **Breaking:** `POST /auth/verify` requires `password` next to `token`. New answers: `400 password_required`,
+  `401 password_mismatch` (nothing is verified, the token stays usable) and `503 server_busy`, and at most 10 attempts
+  per account in 5 minutes. A client that sends only the token verifies nothing.
+- **Breaking:** the TypeScript client's `verifyEmail(token)` is now `verifyEmail({ token, password })`.
 - `POST /auth/password/reset/confirm` answers `400 invalid_token` instead of `500` when the account is deleted at that
   moment.
+- `authkittest`: `Client.SignUp` sends the password when it verifies the address.
+
+### Added
+
+- Audit event `email_verification_failed`.
+
+### What apps have to change
+
+- The page at `LinkVerify` asks for the password and sends it with the token; see the Astro example in the README. On
+  `password_mismatch` it offers "forgot password", which sets a new password and verifies the address. Tests that post
+  to `/auth/verify` send the password too.
+
+### Accounts that may be affected
+
+Unverified accounts need no action. A takeover through registration leaves no certain trace: the other person has
+access until the owner resets the password, and after that only through a sign-in method they added or an address they
+changed. This lists every verified password account with another sign-in method. Look first at accounts with
+`credentials_changed` (a password reset or change, sign out everywhere or an email revert happened) whose method was
+added soon after `email_verified_at`:
+
+```sql
+SELECT u.id, u.email, u.email_verified_at, u.last_login_at, u.security_version > 0 AS credentials_changed,
+       m.kind, m.name, m.added_at, m.last_used_at
+FROM authkit.users u
+JOIN (
+  SELECT user_id, 'passkey' AS kind, name, created_at AS added_at, last_used_at FROM authkit.webauthn_credentials
+  UNION ALL
+  SELECT user_id, 'provider', provider || ' ' || email, created_at, last_used_at FROM authkit.oauth_identities
+  UNION ALL
+  SELECT id, 'totp', '', totp_enabled_at, NULL FROM authkit.users WHERE totp_enabled_at IS NOT NULL
+) m ON m.user_id = u.id
+WHERE u.password_hash IS NOT NULL AND u.email_verified_at IS NOT NULL
+ORDER BY credentials_changed DESC, m.added_at - u.email_verified_at;
+```
+
+The list also holds ordinary accounts. In the audit log, look for users with `password_reset` after `passkey_added`,
+`identity_linked`, `totp_enabled` or `email_changed`, and ask the owner whether the method is theirs.
+
+An email change sets `email_verified_at` anew, so a method of a moved account can be older than it. The address of a
+moved account may be the other person's: an answer from it does not prove who the owner is. For 7 days after a change
+the old address is in `authkit.email_tokens` (`purpose = 'email_revert'`, column `email`); later, look in your own
+records.
+
+If the method is not the owner's, the owner resets the password, which ends every session, and removes the method in
+the account settings. An owner who is asked for a passkey or a code they do not have cannot get there. Remove it for
+them:
+
+```sql
+DELETE FROM authkit.webauthn_credentials WHERE id = '…'; -- the other person's passkey
+
+UPDATE authkit.users SET totp_secret = NULL, totp_enabled_at = NULL, totp_last_step = 0 WHERE id = '…';
+DELETE FROM authkit.recovery_codes WHERE user_id = '…';
+```
+
+To remove a whole account, mark it for deletion instead of deleting its rows. The hourly job then deletes it after
+`DeletionGrace` and runs `OnUserDeleted`; until then, whoever can sign in to it can also restore it:
+
+```sql
+UPDATE authkit.users SET deletion_requested_at = now() WHERE id = '…';
+```
 
 ## [0.1.0] - 2026-11-29
 

@@ -1,0 +1,1 @@
+POST /auth/verify added the new required request property `password`

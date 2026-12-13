@@ -49,6 +49,8 @@ one database, no token juggling, and security defaults that are hard to get righ
 - **Mail links** carry single-use tokens in the URL fragment, so they never reach access logs or `Referer` headers.
 - **Failed logins** escalate to ALTCHA and a per-IP delay instead of locking accounts; second factors escalate per
   account. Registration, reset and resend answer before doing the work, so timing does not reveal accounts.
+- **Verifying an address** needs the mailed link and the account's password, so nobody activates a password that
+  somebody else registered for their address ([ADR 0009](docs/adr/0009-verification-needs-the-password.md)).
 - **Accounts are never linked by email**: OAuth creates accounts only from provider-verified addresses and links
   identities only from a signed-in session ([ADR 0003](docs/adr/0003-explicit-account-linking.md),
   [ADR 0007](docs/adr/0007-oauth-verified-email.md)).
@@ -206,7 +208,7 @@ language, e.g. `/{lang}/verify`) or completely with `Config.Link`:
 
 | Kind | Default path | Page calls |
 |---|---|---|
-| verify | `/verify` | `POST /auth/verify` |
+| verify | `/verify` | asks for the password, then `POST /auth/verify` with token and password |
 | reset | `/reset-password` | `POST /auth/password/reset/confirm` |
 | email_change | `/email-change` | `POST /auth/email/confirm` |
 | email_revert | `/email-revert` | `POST /auth/email/revert` |
@@ -225,7 +227,10 @@ language, e.g. `/{lang}/verify`) or completely with `Config.Link`:
    [Abuse protection](#abuse-protection).
 4. Sensitive operations answer `403 reauth_required` outside the 5-minute window; call `POST /account/reauth`
    (password or TOTP), the passkey re-auth ceremony or OAuth with `mode: reauth`, then retry.
-5. Endpoints that hash a password may answer `503 server_busy` with `Retry-After` under load; retry after it.
+5. `POST /auth/verify` answers `401 password_mismatch` when the password is not the account's, for instance because
+   somebody else registered the address last. Nothing is verified and the link stays valid: offer "forgot password",
+   which sets a new password and verifies the address.
+6. Endpoints that hash a password may answer `503 server_busy` with `Retry-After` under load; retry after it.
 
 All errors are `{"error": "<code>"}`; [`api/openapi.yaml`](api/openapi.yaml) lists the codes per endpoint.
 
@@ -278,6 +283,7 @@ logged and reported, not retried; users recover with "resend verification" or a 
   attempts; a code is accepted once.
 - argon2id (19 MiB per run) is bounded by `MaxConcurrentHashes`; requests wait up to `HashQueueTimeout`, then get
   `503 server_busy`. Unknown accounts run a dummy hash through the same queue.
+- Verifying an address allows 10 password attempts per account in 5 minutes.
 - Register, reset and resend answer before doing the account work, so timing does not reveal accounts.
 
 ### Email change and revert
@@ -526,22 +532,39 @@ export const session = auth.session; // a Svelte store; loads on first use in th
 ---
 // src/pages/verify.astro: the page the verification mail links to (#token=...)
 ---
-<p id="status">Verifying…</p>
+<form id="verify">
+  <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
+  <button>Confirm address</button>
+</form>
+<p id="status" role="status"></p>
+<a id="forgot" href="/forgot-password" hidden>Forgot password</a>
 <script>
   import { createAuthClient, readLinkToken, clearLinkToken, isAuthkitError } from "@johnnycube/authkit-client";
 
   const auth = createAuthClient({ baseUrl: import.meta.env.PUBLIC_API_BASE });
+  const form = document.querySelector<HTMLFormElement>("#verify")!;
+  const forgot = document.getElementById("forgot")!;
   const status = document.getElementById("status")!;
-  const token = readLinkToken();
+  const token = readLinkToken() ?? "";
   clearLinkToken();
-  if (!token) {
-    status.textContent = "This link is incomplete.";
-  } else {
-    auth.verifyEmail(token).then(
-      () => (status.textContent = "Address confirmed. You can sign in now."),
-      (e) => (status.textContent = isAuthkitError(e, "invalid_token") ? "This link has expired." : "Please try again."),
-    );
-  }
+  form.hidden = token === "";
+  status.textContent = token === "" ? "This link is incomplete." : "";
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const password = String(new FormData(form).get("password"));
+    try {
+      await auth.verifyEmail({ token, password });
+      form.hidden = forgot.hidden = true;
+      status.textContent = "Address confirmed. You can sign in now.";
+    } catch (e) {
+      // Not the account's password: "forgot password" sets a new one and confirms the address as well.
+      forgot.hidden = !isAuthkitError(e, "password_mismatch");
+      if (!forgot.hidden) status.textContent = "That is not the password of this account.";
+      else if (isAuthkitError(e, "invalid_token")) status.textContent = "This link has expired.";
+      else status.textContent = "Please try again.";
+    }
+  });
 </script>
 ```
 

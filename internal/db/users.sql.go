@@ -560,3 +560,29 @@ func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPassword
 	_, err := q.db.Exec(ctx, updateUserPassword, arg.PasswordHash, arg.Now, arg.ID)
 	return err
 }
+
+const verifyEmailWithPassword = `-- name: VerifyEmailWithPassword :execrows
+UPDATE authkit.users SET email_verified_at = $1::timestamptz, updated_at = $1::timestamptz
+WHERE id = $2 AND email_verified_at IS NULL AND email = $3 AND password_hash = $4
+`
+
+type VerifyEmailWithPasswordParams struct {
+	Now          time.Time
+	ID           uuid.UUID
+	Email        string
+	PasswordHash *string
+}
+
+// Only while password_hash is still the one the caller compared: a registration in between replaces it.
+func (q *Queries) VerifyEmailWithPassword(ctx context.Context, arg VerifyEmailWithPasswordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, verifyEmailWithPassword,
+		arg.Now,
+		arg.ID,
+		arg.Email,
+		arg.PasswordHash,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

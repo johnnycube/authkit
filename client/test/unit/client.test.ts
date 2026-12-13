@@ -109,8 +109,8 @@ describe("registration and recovery", () => {
   it("covers the mail-link flows", async () => {
     await client.register({ email: "a@b.co", password: "0123456789", language: "de", altcha: "eA==" });
     expect(last("register")?.body).toEqual({ email: "a@b.co", password: "0123456789", language: "de", altcha: "eA==" });
-    await client.verifyEmail(fx.token);
-    expect(last("verifyEmail")?.body).toEqual({ token: fx.token });
+    await client.verifyEmail({ token: fx.token, password: "0123456789" });
+    expect(last("verifyEmail")?.body).toEqual({ token: fx.token, password: "0123456789" });
     await client.resendVerification({ email: "a@b.co", altcha: "eA==" });
     expect(last("resendVerification")?.body).toEqual({ email: "a@b.co", altcha: "eA==" });
     await client.requestPasswordReset({ email: "a@b.co", altcha: "eA==" });

@@ -60,7 +60,11 @@ export interface AuthClient {
   solveAltcha(opts?: SolveAltchaOptions): Promise<string>;
 
   register(input: RegisterInput): Promise<void>;
-  verifyEmail(token: string): Promise<void>;
+  /**
+   * Confirms the address with the mailed token and the account's password. On password_mismatch nothing is verified:
+   * offer requestPasswordReset.
+   */
+  verifyEmail(input: { token: string; password: string }): Promise<void>;
   resendVerification(input: EmailWithAltcha): Promise<void>;
 
   login(input: LoginInput): Promise<LoginResponse>;
@@ -174,8 +178,8 @@ export function createAuthClient(opts: AuthClientOptions): AuthClient {
     async register(body) {
       await t.call("register", { body });
     },
-    async verifyEmail(token) {
-      await t.call("verifyEmail", { body: { token } });
+    async verifyEmail(body) {
+      await t.call("verifyEmail", { body });
     },
     async resendVerification(body) {
       await t.call("resendVerification", { body });

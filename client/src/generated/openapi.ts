@@ -74,8 +74,11 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Confirm the address with the token from the verification mail
-     * @description Does not sign in; the user logs in afterwards.
+     * Confirm the address with the token from the verification mail and the account's password
+     * @description Does not sign in; the user logs in afterwards. The address is verified only when the password is the one the
+     *     account was registered with, so that a link never activates a password somebody else chose. After
+     *     `password_mismatch` nothing is verified and the token stays usable; offer "forgot password", which sets a
+     *     new password and verifies the address. At most 10 attempts per account in 5 minutes.
      */
     post: operations["verifyEmail"];
     delete?: never;
@@ -1166,7 +1169,14 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody: components["requestBodies"]["Token"];
+    requestBody: {
+      content: {
+        "application/json": {
+          token: components["schemas"]["MailToken"];
+          password: string;
+        };
+      };
+    };
     responses: {
       /** @description Verified */
       204: {
@@ -1175,9 +1185,12 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description invalid_token */
+      /** @description password_required, invalid_token */
       400: components["responses"]["BadRequest"];
+      /** @description password_mismatch */
+      401: components["responses"]["Unauthorized"];
       429: components["responses"]["RateLimited"];
+      503: components["responses"]["Busy"];
     };
   };
   resendVerification: {

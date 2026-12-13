@@ -139,12 +139,13 @@ func (c *Client) Altcha() string {
 	return base64.StdEncoding.EncodeToString(raw)
 }
 
-// SignUp registers email through the API and follows the verification mail, running every hook on the way.
+// SignUp registers email through the API and confirms it with the mailed token and the password, running every hook
+// on the way.
 // Keep AltchaCost low in tests (e.g. AltchaCost 1, AltchaMaxCounter 20).
 func (c *Client) SignUp(m *Mailer, email, password, language string) {
 	c.T.Helper()
 	c.Expect(http.MethodPost, "/auth/register", map[string]string{"email": email, "password": password, "language": language, "altcha": c.Altcha()}, http.StatusAccepted, nil)
-	c.Expect(http.MethodPost, "/auth/verify", map[string]string{"token": m.Token(c.T, mail.KindVerifyEmail, email)}, http.StatusNoContent, nil)
+	c.Expect(http.MethodPost, "/auth/verify", map[string]string{"token": m.Token(c.T, mail.KindVerifyEmail, email), "password": password}, http.StatusNoContent, nil)
 }
 
 // Login signs in with a password; it fails the test unless the login completes without a second factor.

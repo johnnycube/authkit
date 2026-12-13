@@ -60,12 +60,26 @@ func (a *Auth) issueEmailToken(ctx context.Context, q *db.Queries, userID uuid.U
 
 // consumeToken marks a mail token used or answers 400 invalid_token.
 func (a *Auth) consumeToken(w http.ResponseWriter, r *http.Request, raw, purpose string) (db.AuthkitEmailToken, bool) {
+	return a.findToken(w, r, raw, func(h []byte) (db.AuthkitEmailToken, error) {
+		return a.q.ConsumeEmailToken(r.Context(), db.ConsumeEmailTokenParams{TokenHash: h, Purpose: purpose, Now: a.now()})
+	})
+}
+
+// peekToken returns a live mail token without using it up, or answers 400 invalid_token.
+func (a *Auth) peekToken(w http.ResponseWriter, r *http.Request, raw, purpose string) (db.AuthkitEmailToken, bool) {
+	return a.findToken(w, r, raw, func(h []byte) (db.AuthkitEmailToken, error) {
+		return a.q.PeekEmailToken(r.Context(), db.PeekEmailTokenParams{TokenHash: h, Purpose: purpose, Now: a.now()})
+	})
+}
+
+func (a *Auth) findToken(w http.ResponseWriter, r *http.Request, raw string, find func(hash []byte) (db.AuthkitEmailToken, error)) (db.AuthkitEmailToken, bool) {
+	var t db.AuthkitEmailToken
 	h, err := a.tokens.Parse(raw)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_token")
-		return db.AuthkitEmailToken{}, false
+		return t, false
 	}
-	t, err := a.q.ConsumeEmailToken(r.Context(), db.ConsumeEmailTokenParams{TokenHash: h, Purpose: purpose, Now: a.now()})
+	t, err = find(h)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusBadRequest, "invalid_token")
 		return t, false
@@ -75,25 +89,6 @@ func (a *Auth) consumeToken(w http.ResponseWriter, r *http.Request, raw, purpose
 		return t, false
 	}
 	return t, true
-}
-
-// peekToken checks that a mail token is live without using it up, or answers 400 invalid_token.
-func (a *Auth) peekToken(w http.ResponseWriter, r *http.Request, raw, purpose string) bool {
-	h, err := a.tokens.Parse(raw)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_token")
-		return false
-	}
-	_, err = a.q.PeekEmailToken(r.Context(), db.PeekEmailTokenParams{TokenHash: h, Purpose: purpose, Now: a.now()})
-	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusBadRequest, "invalid_token")
-		return false
-	}
-	if err != nil {
-		a.internalError(w, r, err)
-		return false
-	}
-	return true
 }
 
 // accountKey is the rate limit key of an email address, whether or not an account exists; it normalises like the

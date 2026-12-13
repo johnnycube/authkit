@@ -12,6 +12,8 @@ export const serverErrorCodes = [
   "reauth_required",
   "invalid_email",
   "weak_password",
+  "password_required",
+  "password_mismatch",
   "altcha_required",
   "altcha_invalid",
   "invalid_token",
