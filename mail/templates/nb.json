@@ -77,6 +77,17 @@
         "Hvis ikke, bruk lenken for å gjenopprette den forrige adressen din. Den er gyldig i {{.ValidFor}} og logger ut alle enheter."
       ]
     },
+    "email_changed_back": {
+      "subject": "E-postadressen til {{.Product}}-kontoen din er endret",
+      "intro": [
+        "E-postadressen til kontoen din ble endret fra {{.Email}} tilbake til {{.NewEmail}}."
+      ],
+      "action": "",
+      "outro": [
+        "Hvis det var deg, trenger du ikke gjøre noe mer.",
+        "Kontoen brukte {{.NewEmail}} tidligere, så denne e-posten har ingen lenke for å angre endringen. Hvis det ikke var deg, logg inn med den adressen og endre passordet ditt."
+      ]
+    },
     "deletion_scheduled": {
       "subject": "{{.Product}}-kontoen din blir slettet",
       "intro": [

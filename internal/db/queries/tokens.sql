@@ -1,8 +1,11 @@
 -- name: CreateEmailToken :exec
--- The token records the account's address and security version at issue time.
+-- The token records the account's address and security version at issue time. created_at orders the user's tokens of a
+-- purpose by issue, also when the clocks of two replicas disagree; expires_at follows the clock alone.
 INSERT INTO authkit.email_tokens (token_hash, user_id, purpose, email, created_at, expires_at, security_version, previous_email, change_requested_at)
-SELECT @token_hash, u.id, @purpose, @email, sqlc.arg(now)::timestamptz, sqlc.arg(expires_at)::timestamptz, u.security_version, u.email,
-       sqlc.narg(change_requested_at)::timestamptz
+SELECT @token_hash, u.id, @purpose, @email,
+       GREATEST(sqlc.arg(now)::timestamptz, (SELECT max(t.created_at) + interval '1 microsecond' FROM authkit.email_tokens t
+                                             WHERE t.user_id = u.id AND t.purpose = @purpose)),
+       sqlc.arg(expires_at)::timestamptz, u.security_version, u.email, sqlc.narg(change_requested_at)::timestamptz
 FROM authkit.users u WHERE u.id = @user_id;
 
 -- name: PeekEmailToken :one
@@ -56,3 +59,9 @@ DELETE FROM authkit.altcha_used WHERE expires_at <= sqlc.arg(now)::timestamptz;
 -- Deletes the user's tokens of purpose issued since the token keep, but not keep itself.
 DELETE FROM authkit.email_tokens
 WHERE user_id = @user_id AND purpose = @purpose AND created_at >= sqlc.arg(since)::timestamptz AND token_hash <> @keep;
+
+-- name: GetOldestEmailTokenFor :one
+-- The user's oldest open token of purpose for an address.
+SELECT * FROM authkit.email_tokens
+WHERE user_id = @user_id AND purpose = @purpose AND email = @email AND used_at IS NULL AND expires_at > sqlc.arg(now)::timestamptz
+ORDER BY created_at LIMIT 1;

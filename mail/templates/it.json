@@ -77,6 +77,17 @@
         "Altrimenti usa il link per ripristinare il tuo indirizzo precedente. È valido per {{.ValidFor}} e disconnette tutti i dispositivi."
       ]
     },
+    "email_changed_back": {
+      "subject": "L'indirizzo email del tuo account {{.Product}} è stato modificato",
+      "intro": [
+        "L'indirizzo email del tuo account è stato riportato da {{.Email}} a {{.NewEmail}}."
+      ],
+      "action": "",
+      "outro": [
+        "Se la modifica l'hai fatta tu, non devi fare altro.",
+        "L'account usava già {{.NewEmail}} in precedenza, quindi questa email non contiene un link per annullare la modifica. Se non sei stato tu, accedi con quell'indirizzo e cambia la password."
+      ]
+    },
     "deletion_scheduled": {
       "subject": "Il tuo account {{.Product}} verrà eliminato",
       "intro": [

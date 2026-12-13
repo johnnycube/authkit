@@ -77,6 +77,17 @@
         "Wenn nicht, stelle mit dem Link deine bisherige Adresse wieder her. Er ist {{.ValidFor}} lang gültig und meldet alle Geräte ab."
       ]
     },
+    "email_changed_back": {
+      "subject": "Die E-Mail-Adresse deines {{.Product}}-Kontos wurde geändert",
+      "intro": [
+        "Die E-Mail-Adresse deines Kontos wurde von {{.Email}} zurück in {{.NewEmail}} geändert."
+      ],
+      "action": "",
+      "outro": [
+        "Wenn du das warst, musst du nichts weiter tun.",
+        "Das Konto hatte die Adresse {{.NewEmail}} schon vorher, deshalb enthält diese E-Mail keinen Link zum Rückgängigmachen. Falls du das nicht warst, melde dich mit dieser Adresse an und ändere dein Passwort."
+      ]
+    },
     "deletion_scheduled": {
       "subject": "Dein {{.Product}}-Konto wird gelöscht",
       "intro": [

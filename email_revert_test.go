@@ -17,16 +17,24 @@ import (
 	"github.com/johnnycube/authkit/mail"
 )
 
-// The old mailbox gets the account back, whatever whoever moved it does meanwhile (ADR 0006).
+// The old mailbox gets the account back, whatever whoever moved it does meanwhile (ADR 0006, ADR 0012).
 
-// moveTo changes the address and returns the revert link's token.
+// moveTo changes the address and returns the revert link's token, or "" if the old address got a notice without one.
 func (c *client) moveTo(next string) string {
 	c.e.t.Helper()
 	var u User
 	c.expect("GET", "/account", nil, http.StatusOK, &u)
+	links, plain := c.e.mailer.Count(mail.KindEmailChangeNotice, u.Email), c.e.mailer.Count(mail.KindEmailChangedBack, u.Email)
 	c.expect("POST", "/auth/email/confirm", map[string]string{"token": c.requestEmailChange(next)}, http.StatusNoContent, nil)
 	c.e.clock.Advance(time.Minute)
-	return c.e.mailToken(mail.KindEmailChangeNotice, u.Email)
+	switch {
+	case c.e.mailer.Count(mail.KindEmailChangeNotice, u.Email) == links+1:
+		return c.e.mailToken(mail.KindEmailChangeNotice, u.Email)
+	case c.e.mailer.Count(mail.KindEmailChangedBack, u.Email) == plain+1:
+		return ""
+	}
+	c.e.t.Fatalf("%s got no notice", u.Email)
+	return ""
 }
 
 func withoutLimits(c *Config, _ *Deps) { c.DevInsecureCookies, c.DevDisableRateLimits = true, true }
@@ -213,4 +221,136 @@ func TestRevertStorm(t *testing.T) {
 			t.Errorf("%s: %d times", got, answers[got])
 		}
 	}
+}
+
+// the owner moves the account back by hand: the attacker's address gets a notice, but no way back.
+func TestMovingBackLeavesNoLinkInBetween(t *testing.T) {
+	e := newEnv(t)
+	attacker, a := e.loggedIn()
+	owner := e.client()
+	owner.ak().Login(a, testPassword)
+	b := uniqueEmail()
+	first := attacker.moveTo(b)
+	registerPasskey(t, attacker, "attacker key")
+	if link := owner.moveTo(a); link != "" {
+		t.Fatal("the address in between got a link")
+	}
+	n := e.waitMail(mail.KindEmailChangedBack, b)
+	if n.Text == "" || e.mailer.Count(mail.KindEmailChangeNotice, b) != 0 {
+		t.Fatalf("notice %q", n.Text)
+	}
+	// The passkey is still there. Moving the account again gives the owner a link again, and the first one, which also
+	// removes the passkey, stays.
+	if link := attacker.moveTo(b); link == "" {
+		t.Fatal("no link after the second change")
+	}
+	if got := e.revert(first); got != "204 No Content" {
+		t.Fatalf("the owner's first link: %s", got)
+	}
+	u := e.user(a)
+	if keys, err := e.a.q.ListWebAuthnCredentials(t.Context(), u.ID); err != nil || len(keys) != 0 {
+		t.Fatalf("%d passkeys survived (%v)", len(keys), err)
+	}
+}
+
+// whatever the attacker does with addresses of their own, the owner's link works and theirs do not afterwards.
+func TestOwnersLinkSurvivesEveryChange(t *testing.T) {
+	for _, path := range []string{"B", "BC", "BCB", "BCBC", "BCDB", "BCDCB", "BCBDBC"} {
+		t.Run(path, func(t *testing.T) {
+			e := newEnv(t, withoutLimits)
+			c, a := e.loggedIn()
+			addr := map[rune]string{'B': uniqueEmail(), 'C': uniqueEmail(), 'D': uniqueEmail()}
+			var owners string
+			var others []string
+			for i, p := range path {
+				e.reauth(c)
+				link := c.moveTo(addr[p])
+				if i == 0 {
+					owners = link
+				} else if link != "" {
+					others = append(others, link)
+				}
+			}
+			if got := e.revert(owners); got != "204 No Content" || e.user(a).Email != a {
+				t.Fatalf("the owner's link: %s", got)
+			}
+			for _, link := range others {
+				if got := e.revert(link); got != "invalid_token" {
+					t.Errorf("a later link: %s", got)
+				}
+			}
+		})
+	}
+}
+
+// returning to an address drops only the links issued since the account left it.
+func TestMovingBackInAChain(t *testing.T) {
+	for _, tc := range []struct{ path, open string }{
+		{"BCA", "A"}, {"BA", "A"}, {"BAB", "AA"}, {"BABA", "A"}, {"BCB", "AB"}, {"BCBA", "A"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			e := newEnv(t, withoutLimits)
+			c, a := e.loggedIn()
+			id := e.user(a).ID
+			addr := map[rune]string{'A': a, 'B': uniqueEmail(), 'C': uniqueEmail()}
+			for _, p := range tc.path {
+				e.reauth(c)
+				c.moveTo(addr[p])
+			}
+			rows, err := e.pool.Query(t.Context(), "SELECT email FROM authkit.email_tokens WHERE user_id = $1 AND purpose = 'email_revert' AND used_at IS NULL ORDER BY created_at", id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			open, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			for _, to := range open {
+				for name, address := range addr {
+					if address == to {
+						got += string(name)
+					}
+				}
+			}
+			if got != tc.open {
+				t.Fatalf("open links to %q, want %q", got, tc.open)
+			}
+		})
+	}
+}
+
+// which link is the older one does not depend on the clock: with replicas that disagree, or two changes in one instant,
+// the owner's link would count as the later one and go.
+func TestOwnersLinkIsTheOldestOnAnyClock(t *testing.T) {
+	for name, step := range map[string]time.Duration{"standing still": 0, "set back": -time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, withoutLimits)
+			c, a := e.loggedIn()
+			b := uniqueEmail()
+			change := func(to string) {
+				c.expect("POST", "/auth/email/confirm", map[string]string{"token": c.requestEmailChange(to)}, http.StatusNoContent, nil)
+			}
+			change(b)
+			owners := e.mailToken(mail.KindEmailChangeNotice, a)
+			e.clock.Advance(step)
+			change(uniqueEmail())
+			change(b) // back by hand: drops the links issued after the one to b
+			if got := e.revert(owners); got != "204 No Content" || e.user(a).Email != a {
+				t.Fatalf("the owner's link: %s", got)
+			}
+			if n := e.mailer.Count(mail.KindEmailChangeNotice, b); n != 1 {
+				t.Fatalf("%d links to the second address", n)
+			}
+			if got := e.revert(e.mailToken(mail.KindEmailChangeNotice, b)); got != "invalid_token" {
+				t.Fatalf("the later link: %s", got)
+			}
+		})
+	}
+}
+
+// reauth opens sudo mode again; the tests advance the clock with every change.
+func (e *env) reauth(c *client) {
+	e.t.Helper()
+	c.expect("POST", "/account/reauth", map[string]string{"password": testPassword}, http.StatusOK, nil)
 }

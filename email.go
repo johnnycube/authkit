@@ -106,12 +106,18 @@ func (a *Auth) handleEmailConfirm(w http.ResponseWriter, r *http.Request, p *pri
 		return
 	}
 	a.audit(ctx, "email_changed", p.user.ID)
-	a.sendMail(mail.KindEmailChangeNotice, p.user.ID, p.user.Language, p.user.Email, mail.Data{
-		Link: a.cfg.tokenLink(LinkEmailRevert, p.user.Language, revert), Email: p.user.Email, NewEmail: t.Email, ValidFor: a.cfg.RevertTTL})
+	d := mail.Data{Email: p.user.Email, NewEmail: t.Email}
+	if revert == "" {
+		a.sendMail(mail.KindEmailChangedBack, p.user.ID, p.user.Language, p.user.Email, d)
+	} else {
+		d.Link, d.ValidFor = a.cfg.tokenLink(LinkEmailRevert, p.user.Language, revert), a.cfg.RevertTTL
+		a.sendMail(mail.KindEmailChangeNotice, p.user.ID, p.user.Language, p.user.Email, d)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// confirmEmail uses the link up and moves u to the new address. It returns a revert token for the old one.
+// confirmEmail uses the link up and moves u to the new address. It returns a revert token for the old one, or none if
+// the account only goes back to an address it left a short time ago.
 func (a *Auth) confirmEmail(ctx context.Context, u db.AuthkitUser, t db.AuthkitEmailToken) (string, error) {
 	var revert string
 	err := a.inUserTx(ctx, u, func(q *db.Queries, _ pgx.Tx) error {
@@ -127,7 +133,15 @@ func (a *Auth) confirmEmail(ctx context.Context, u db.AuthkitUser, t db.AuthkitE
 		if err := q.DeleteUserEmailTokens(ctx, db.DeleteUserEmailTokensParams{UserID: u.ID, Purpose: purposeEmailChange}); err != nil {
 			return err
 		}
-		var err error
+		back, err := q.GetOldestEmailTokenFor(ctx, db.GetOldestEmailTokenForParams{UserID: u.ID, Purpose: purposeEmailRevert, Email: t.Email, Now: a.now()})
+		switch {
+		case err == nil:
+			// The owner takes the address back by hand. The addresses in between may be somebody else's, so their links
+			// die. The one that is kept is the owner's and still removes whatever was added since the first change.
+			return q.DeleteEmailTokensSince(ctx, db.DeleteEmailTokensSinceParams{UserID: u.ID, Purpose: purposeEmailRevert, Since: back.CreatedAt, Keep: back.TokenHash})
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
 		revert, err = a.issueEmailToken(ctx, q, u.ID, purposeEmailRevert, u.Email, &t.CreatedAt)
 		return err
 	})
@@ -137,7 +151,7 @@ func (a *Auth) confirmEmail(ctx context.Context, u db.AuthkitUser, t db.AuthkitE
 // handleEmailRevert hands the account back to the old mailbox, without a session because its owner may have lost
 // access: it restores the address, signs out everywhere, removes the password and every passkey, TOTP and OAuth link
 // added since the change was requested, and mails a password link to the restored address. See
-// docs/adr/0006-email-change-and-revert.md.
+// docs/adr/0006-email-change-and-revert.md and docs/adr/0012-protect-the-revert-link.md.
 func (a *Auth) handleEmailRevert(w http.ResponseWriter, r *http.Request) {
 	var req tokenRequest
 	if !decode(w, r, &req) || !a.allow(w, r, ruleTokenIP, a.ipKey(r)) {

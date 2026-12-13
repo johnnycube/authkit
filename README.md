@@ -311,7 +311,10 @@ and mails a link to set a new password ([ADR 0006](docs/adr/0006-email-change-an
 
 If an unverified account has registered the old address meanwhile, the revert deletes it. If a verified account has it,
 the answer is `409 email_in_use` and the link stays valid: the owner gives that account another address and opens the
-link again.
+link again. An account that moves back by hand to an address with an open revert link keeps the oldest link to it and
+drops the later ones; the address it leaves gets a notice without a link. The kept link still removes everything added
+since the first change, also what the owner added after moving back
+([ADR 0012](docs/adr/0012-protect-the-revert-link.md)).
 
 ### OAuth providers
 

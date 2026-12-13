@@ -77,6 +77,17 @@
         "Sinon, utilisez ce lien pour rétablir votre ancienne adresse. Il est valable {{.ValidFor}} et déconnecte tous vos appareils."
       ]
     },
+    "email_changed_back": {
+      "subject": "L'adresse e-mail de votre compte {{.Product}} a été modifiée",
+      "intro": [
+        "L'adresse e-mail de votre compte est repassée de {{.Email}} à {{.NewEmail}}."
+      ],
+      "action": "",
+      "outro": [
+        "Si vous êtes à l'origine de cette modification, vous n'avez rien d'autre à faire.",
+        "Le compte utilisait déjà {{.NewEmail}} auparavant, cet e-mail ne contient donc pas de lien pour annuler la modification. Si vous n'en êtes pas à l'origine, connectez-vous avec cette adresse et changez votre mot de passe."
+      ]
+    },
     "deletion_scheduled": {
       "subject": "Votre compte {{.Product}} va être supprimé",
       "intro": [

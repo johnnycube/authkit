@@ -77,6 +77,17 @@
         "如果不是，请使用此链接恢复原来的地址。该链接在 {{.ValidFor}}内有效，并会使所有设备退出登录。"
       ]
     },
+    "email_changed_back": {
+      "subject": "您的 {{.Product}} 账户邮箱地址已更改",
+      "intro": [
+        "您账户的邮箱地址已从 {{.Email}} 改回 {{.NewEmail}}。"
+      ],
+      "action": "",
+      "outro": [
+        "如果这是您本人的操作，则无需进行任何处理。",
+        "该账户之前使用过 {{.NewEmail}}，因此此邮件不包含撤销更改的链接。如果不是您本人操作，请使用该地址登录并更改密码。"
+      ]
+    },
     "deletion_scheduled": {
       "subject": "您的 {{.Product}} 账户即将被删除",
       "intro": [

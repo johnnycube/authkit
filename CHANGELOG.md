@@ -31,6 +31,10 @@ Migrations: none.
   owner's revert link then answered `409` and was used up. The revert now deletes an unverified account that holds the
   address, in the same transaction and with `OnUserDeleted`. A verified one still answers `409 email_in_use`, but the
   link stays valid.
+- **Revert link for the wrong mailbox.** An owner who moved the account back by hand, not with the link, gave the
+  address in between a revert link that outlived their own. Going back to an address with an open revert link now issues
+  none and drops the links issued since; the owner's own link stays
+  ([ADR 0012](docs/adr/0012-protect-the-revert-link.md)).
 - **Sudo mode without a new login.** Re-authentication through a provider, and a sign-in through it, opened sudo mode
   although the provider had only used its existing session in that browser. Both now need a new login there, shown by
   `auth_time` in the ID token ([ADR 0010](docs/adr/0010-provider-logins-and-sudo-mode.md)).
@@ -77,6 +81,8 @@ Migrations: none.
 
 ### Added
 
+- Mail kind `email_changed_back` (`mail.KindEmailChangedBack`), in all languages: the notice without a link to the
+  address an account leaves when it goes back to an earlier one.
 - Audit event `email_verification_failed`, and `reauth_failed` also for a provider login that was not new.
 
 ### What apps have to change
@@ -89,6 +95,7 @@ Migrations: none.
   `wrong_account` a switch to another account. It names the signed-in account and waits for a click. On another device
   the user signs in there first. The page for the revert link stays as it is.
 - Apps that replace the text of `email_change_verify` through `MailOverlay` say in it that the user has to be signed in.
+  Apps that replace `email_change_notice` also replace `email_changed_back`, the same notice without a link.
 - Apps with OAuth providers show texts for `reauth_unsupported` and `reauth_not_fresh`, and offer users who have no
   password, passkey or TOTP a password reset by mail. After it they sign in with the password and can delete the
   account, add a passkey or change the address. This concerns every user who signed up through GitHub or Google.

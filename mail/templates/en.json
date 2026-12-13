@@ -77,6 +77,17 @@
         "If you did not, use the link to restore your previous address. It is valid for {{.ValidFor}} and signs out all devices."
       ]
     },
+    "email_changed_back": {
+      "subject": "The email address of your {{.Product}} account was changed",
+      "intro": [
+        "The email address of your account was changed from {{.Email}} back to {{.NewEmail}}."
+      ],
+      "action": "",
+      "outro": [
+        "If you made this change, there is nothing else to do.",
+        "The account used {{.NewEmail}} before, so this email has no link to undo the change. If you did not make it, sign in with that address and change your password."
+      ]
+    },
     "deletion_scheduled": {
       "subject": "Your {{.Product}} account will be deleted",
       "intro": [
