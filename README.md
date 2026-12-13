@@ -262,7 +262,8 @@ authkit.Hooks{
 	OnDeletionRequested: func(ctx context.Context, tx pgx.Tx, u authkit.User) error { return nil },
 	OnDeletionCancelled: func(ctx context.Context, tx pgx.Tx, u authkit.User) error { return nil },
 	// In the purge transaction right before the user row is deleted (7-day unverified and 14-day deletion purges).
-	// An error skips this user only; it is retried on the next job run while everyone else is purged.
+	// An error skips this user only; it is retried on the next job run while everyone else is purged. Also runs when an
+	// email revert removes an unverified account from the restored address; an error then fails the revert.
 	OnUserDeleted: func(ctx context.Context, tx pgx.Tx, u authkit.User) error { return nil },
 	// Project data for GET /account/export (GDPR Art. 20), embedded under "project".
 	Export: func(ctx context.Context, u authkit.User) (any, error) { return nil, nil },
@@ -307,6 +308,10 @@ and security version it was requested under: a password reset, password change o
 change. The old address gets a 7-day revert link, which needs no session; it restores the address, signs out
 everywhere, removes the password and every passkey, TOTP setup and OAuth link added since the change was requested,
 and mails a link to set a new password ([ADR 0006](docs/adr/0006-email-change-and-revert.md)).
+
+If an unverified account has registered the old address meanwhile, the revert deletes it. If a verified account has it,
+the answer is `409 email_in_use` and the link stays valid: the owner gives that account another address and opens the
+link again.
 
 ### OAuth providers
 

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/johnnycube/authkit/internal/db"
@@ -142,26 +143,23 @@ func (a *Auth) handleEmailRevert(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) || !a.allow(w, r, ruleTokenIP, a.ipKey(r)) {
 		return
 	}
-	t, ok := a.consumeToken(w, r, req.Token, purposeEmailRevert)
+	t, ok := a.peekToken(w, r, req.Token, purposeEmailRevert)
 	if !ok {
 		return
 	}
 	ctx := r.Context()
-	var u db.AuthkitUser
-	var reset string
-	err := a.inTx(ctx, func(q *db.Queries, _ pgx.Tx) error {
-		var err error
-		if u, err = q.LockUser(ctx, t.UserID); err != nil {
-			return err
-		}
-		reset, err = a.revertEmail(ctx, q, u, t)
-		return err
-	})
-	if isUniqueViolation(err) {
+	u, reset, err := a.useRevertToken(ctx, t)
+	if errors.Is(err, errAddressTaken) { // perhaps only since this moment, by a registration nobody confirmed
+		u, reset, err = a.useRevertToken(ctx, t)
+	}
+	switch {
+	case errors.Is(err, errStaleToken):
+		writeError(w, http.StatusBadRequest, "invalid_token")
+		return
+	case errors.Is(err, errAddressTaken):
 		writeError(w, http.StatusConflict, "email_in_use")
 		return
-	}
-	if err != nil {
+	case err != nil:
 		a.internalError(w, r, err)
 		return
 	}
@@ -169,6 +167,62 @@ func (a *Auth) handleEmailRevert(w http.ResponseWriter, r *http.Request) {
 	a.sendMail(mail.KindEmailReverted, u.ID, u.Language, t.Email, mail.Data{
 		Link: a.cfg.tokenLink(LinkReset, u.Language, reset), Email: t.Email, NewEmail: u.Email, ValidFor: a.cfg.ResetTTL})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// useRevertToken uses the link up and reverts the change in one transaction, so a refused revert leaves the link
+// usable. It returns the account as it was before and a password reset token. It fails with errStaleToken or
+// errAddressTaken; any other error, even a database one, may be the host's from OnUserDeleted.
+func (a *Auth) useRevertToken(ctx context.Context, t db.AuthkitEmailToken) (u db.AuthkitUser, reset string, err error) {
+	var freed uuid.UUID
+	err = a.inTx(ctx, func(q *db.Queries, tx pgx.Tx) error {
+		var err error
+		if u, err = q.LockUser(ctx, t.UserID); err == nil {
+			_, err = q.ConsumeEmailToken(ctx, db.ConsumeEmailTokenParams{TokenHash: t.TokenHash, Purpose: purposeEmailRevert, Now: a.now()})
+		}
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errStaleToken
+		}
+		if err != nil {
+			return err
+		}
+		if u.Email != t.Email {
+			if freed, err = a.freeAddress(ctx, q, tx, t.Email); err != nil {
+				return err
+			}
+		}
+		if reset, err = a.revertEmail(ctx, q, u, t); isUniqueViolation(err) {
+			return errAddressTaken
+		}
+		return err
+	})
+	if err == nil && freed != uuid.Nil {
+		a.audit(ctx, "user_purged", freed, slog.Bool("requested", false))
+	}
+	return u, reset, err
+}
+
+var errAddressTaken = errors.New("another account holds the address")
+
+// freeAddress deletes an unverified account that holds email and returns its id, or fails with errAddressTaken. Only
+// the mailbox gets a revert link, so a registration that the mailbox never confirmed must not block it; without this
+// somebody who moved an account could register the old address and keep its owner out.
+//
+// The caller holds another user's row. That cannot deadlock: that account is verified, the one locked here was not, and
+// nobody locks them in the other order.
+func (a *Auth) freeAddress(ctx context.Context, q *db.Queries, tx pgx.Tx, email string) (uuid.UUID, error) {
+	u, err := q.GetUserByEmail(ctx, email)
+	if err == nil && u.EmailVerifiedAt == nil {
+		u, err = q.LockUserForPurge(ctx, u.ID) // it may have been verified meanwhile
+	}
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return uuid.Nil, nil
+	case err != nil:
+		return uuid.Nil, err
+	case u.EmailVerifiedAt != nil:
+		return uuid.Nil, errAddressTaken
+	}
+	return u.ID, a.deleteUser(ctx, q, tx, u)
 }
 
 // revertEmail applies a revert inside a transaction and returns a password reset token for the restored address.
@@ -207,7 +261,7 @@ func (a *Auth) revertEmail(ctx context.Context, q *db.Queries, u db.AuthkitUser,
 		},
 		// Revert links issued after this one (a chained change) die; older ones stay with their owners.
 		func() error {
-			return q.DeleteUserEmailTokensCreatedAfter(ctx, db.DeleteUserEmailTokensCreatedAfterParams{UserID: u.ID, Purpose: purposeEmailRevert, After: t.CreatedAt})
+			return q.DeleteEmailTokensSince(ctx, db.DeleteEmailTokensSinceParams{UserID: u.ID, Purpose: purposeEmailRevert, Since: t.CreatedAt, Keep: t.TokenHash})
 		},
 	}
 	for _, step := range steps {

@@ -171,28 +171,36 @@ func purgeDue(u db.AuthkitUser, before time.Time, deletion bool) bool {
 	return u.EmailVerifiedAt == nil && u.CreatedAt.Before(before)
 }
 
+// deleteUser removes a user whose row the caller holds with LockUserForPurge.
+func (a *Auth) deleteUser(ctx context.Context, q *db.Queries, tx pgx.Tx, u db.AuthkitUser) error {
+	if a.hooks.OnUserDeleted != nil {
+		if err := a.hooks.OnUserDeleted(ctx, tx, publicUser(u)); err != nil {
+			return err
+		}
+	}
+	_, err := q.DeleteUser(ctx, u.ID)
+	return err
+}
+
 var errNoLongerDue = errors.New("no longer due")
 
 // purgeUser hard-deletes one user after re-checking it under a row lock; OnUserDeleted runs in the same transaction.
 func (a *Auth) purgeUser(ctx context.Context, u db.AuthkitUser, before time.Time, deletion bool) (bool, error) {
 	err := a.inTx(ctx, func(q *db.Queries, tx pgx.Tx) error {
 		cur, err := q.LockUserForPurge(ctx, u.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNoLongerDue
+		}
 		if err != nil {
 			return err
 		}
 		if !purgeDue(cur, before, deletion) {
 			return errNoLongerDue
 		}
-		if a.hooks.OnUserDeleted != nil {
-			if err := a.hooks.OnUserDeleted(ctx, tx, publicUser(cur)); err != nil {
-				return err
-			}
-		}
-		_, err = q.DeleteUser(ctx, cur.ID)
 		u = cur
-		return err
+		return a.deleteUser(ctx, q, tx, cur)
 	})
-	if errors.Is(err, errNoLongerDue) || errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, errNoLongerDue) {
 		return false, nil
 	}
 	if err != nil {

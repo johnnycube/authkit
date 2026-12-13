@@ -27,6 +27,10 @@ Migrations: none.
   Somebody could enter another person's address; if that person opened the link, the address belonged to an account the
   first one could still enter with a passkey or take back with the 7-day revert link. Confirming now needs a session of
   the account that asked ([ADR 0011](docs/adr/0011-email-change-needs-the-session.md)).
+- **Blocked email revert.** Whoever moved an account could register the old address again, without verifying it. The
+  owner's revert link then answered `409` and was used up. The revert now deletes an unverified account that holds the
+  address, in the same transaction and with `OnUserDeleted`. A verified one still answers `409 email_in_use`, but the
+  link stays valid.
 - **Sudo mode without a new login.** Re-authentication through a provider, and a sign-in through it, opened sudo mode
   although the provider had only used its existing session in that browser. Both now need a new login there, shown by
   `auth_time` in the ID token ([ADR 0010](docs/adr/0010-provider-logins-and-sudo-mode.md)).
@@ -65,8 +69,10 @@ Migrations: none.
 - The TypeScript client asks `GET /account` once when another call that needs a session answers `401 unauthorized`,
   before it reports the session as ended, and only if that answers `401` too. A change that meets a password change in
   another tab gets that answer although the session goes on; it can be repeated.
+- `OnUserDeleted` also runs inside `POST /auth/email/revert` when it deletes an unverified account. An error fails the
+  revert with `500`, and the link can be used again.
 - `POST /auth/password/reset/confirm` answers `400 invalid_token` instead of `500` when the account is deleted at that
-  moment.
+  moment, and the jobs report an `OnUserDeleted` that fails with `pgx.ErrNoRows` instead of skipping the user silently.
 - `authkittest`: `Client.SignUp` sends the password when it verifies the address.
 
 ### Added

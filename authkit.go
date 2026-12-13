@@ -49,7 +49,9 @@ type Hooks struct {
 	// OnDeletionCancelled runs in the transaction that restores the account.
 	OnDeletionCancelled func(ctx context.Context, tx pgx.Tx, u User) error
 	// OnUserDeleted runs in the purge transaction right before the user row is deleted. An error skips that user
-	// only; the purge is retried on the next job run while every other user and cleanup step goes on.
+	// only; the purge is retried on the next job run while every other user and cleanup step goes on. It also runs
+	// inside POST /auth/email/revert when an unverified account holds the address; an error there fails the revert,
+	// and the link can be used again.
 	OnUserDeleted func(ctx context.Context, tx pgx.Tx, u User) error
 	// Export returns the host's data of the user for the GDPR export; it must be JSON-encodable.
 	Export func(ctx context.Context, u User) (any, error)
@@ -206,7 +208,8 @@ var errStaleUser = errors.New("credentials changed since the request read the ac
 // inUserTx is inTx with u's row locked, and ends in errStaleUser unless the account still has the security version of
 // u and no deletion request that u does not show. A request proves a credential against the row it read; without this
 // check it could finish after a password reset and undo it. Every transaction locks the user's row before it touches
-// any other row of that user, so that two of them cannot deadlock.
+// any other row of that user, so that two of them cannot deadlock. Only an email revert locks two users: its own
+// first, then an unverified one (see freeAddress).
 func (a *Auth) inUserTx(ctx context.Context, u db.AuthkitUser, fn func(q *db.Queries, tx pgx.Tx) error) error {
 	return a.inTx(ctx, func(q *db.Queries, tx pgx.Tx) error {
 		cur, err := q.LockUser(ctx, u.ID)

@@ -52,5 +52,7 @@ ON CONFLICT (signature) DO NOTHING;
 -- name: DeleteExpiredAltcha :execrows
 DELETE FROM authkit.altcha_used WHERE expires_at <= sqlc.arg(now)::timestamptz;
 
--- name: DeleteUserEmailTokensCreatedAfter :exec
-DELETE FROM authkit.email_tokens WHERE user_id = @user_id AND purpose = @purpose AND created_at >= sqlc.arg(after)::timestamptz;
+-- name: DeleteEmailTokensSince :exec
+-- Deletes the user's tokens of purpose issued since the token keep, but not keep itself.
+DELETE FROM authkit.email_tokens
+WHERE user_id = @user_id AND purpose = @purpose AND created_at >= sqlc.arg(since)::timestamptz AND token_hash <> @keep;

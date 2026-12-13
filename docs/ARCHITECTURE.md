@@ -84,7 +84,8 @@ External libraries do the security-critical work: argon2id (`alexedwards/argon2i
 2. Accounts are linked to OAuth identities only explicitly from a signed-in session, never by email (ADR 0003).
 3. Deletion locks immediately and purges after a 14-day grace period that a login or the mailed link can end
    (ADR 0004).
-4. The revert link of an email change evicts whoever changed it (ADR 0006); OAuth creates accounts only from
+4. The revert link of an email change evicts whoever changed it (ADR 0006), also if they registered the old address
+   again. OAuth creates accounts only from
    provider-verified addresses (ADR 0007), and a verification link activates no password its opener does not know
    (ADR 0009).
 5. The Go API, env names, HTTP contract and TS client are one versioned surface (ADR 0008).

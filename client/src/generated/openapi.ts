@@ -338,7 +338,9 @@ export interface paths {
      * Restore the previous address with the token sent to it
      * @description Hands the account back to the old mailbox: restores the address, revokes every session, removes the
      *     password and every passkey, TOTP setup and linked identity added since the change was requested, and mails
-     *     the restored address a link to set a new password (1 h; "forgot password" works afterwards).
+     *     the restored address a link to set a new password (1 h; "forgot password" works afterwards). An unverified
+     *     account that holds the address is deleted; a verified one keeps it, and the answer is `409 email_in_use`. A
+     *     refused or failed call does not use the token up.
      */
     post: operations["revertEmailChange"];
     delete?: never;

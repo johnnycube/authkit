@@ -3,6 +3,8 @@ package authkit
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"testing"
@@ -382,5 +384,21 @@ func TestPurgeOvertakesReset(t *testing.T) {
 	}, c.send("POST", "/auth/password/reset/confirm", map[string]string{"token": tok, "password": "brand new secret"}))
 	if got != "invalid_token" {
 		t.Fatalf("reset: %s", got)
+	}
+}
+
+// a hook's "no rows" is a failure like any other, not a user who is gone.
+func TestPurgeReportsTheHooksNoRows(t *testing.T) {
+	e := newEnv(t)
+	email := uniqueEmail()
+	e.client().register(email, testPassword)
+	e.hooks.OnUserDeleted = func(context.Context, pgx.Tx, User) error { return fmt.Errorf("no profile: %w", pgx.ErrNoRows) }
+	e.clock.Advance(8 * 24 * time.Hour)
+	rep, err := e.a.RunJobsOnce(t.Context())
+	if rep.PurgeFailed != 1 || rep.UnverifiedPurged != 0 || !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("report %+v, error %v", rep, err)
+	}
+	if e.user(email).Email != email {
+		t.Fatal("deleted although the hook failed")
 	}
 }

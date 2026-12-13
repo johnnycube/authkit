@@ -99,6 +99,29 @@ func (q *Queries) CreateFlow(ctx context.Context, arg CreateFlowParams) error {
 	return err
 }
 
+const deleteEmailTokensSince = `-- name: DeleteEmailTokensSince :exec
+DELETE FROM authkit.email_tokens
+WHERE user_id = $1 AND purpose = $2 AND created_at >= $3::timestamptz AND token_hash <> $4
+`
+
+type DeleteEmailTokensSinceParams struct {
+	UserID  uuid.UUID
+	Purpose string
+	Since   time.Time
+	Keep    []byte
+}
+
+// Deletes the user's tokens of purpose issued since the token keep, but not keep itself.
+func (q *Queries) DeleteEmailTokensSince(ctx context.Context, arg DeleteEmailTokensSinceParams) error {
+	_, err := q.db.Exec(ctx, deleteEmailTokensSince,
+		arg.UserID,
+		arg.Purpose,
+		arg.Since,
+		arg.Keep,
+	)
+	return err
+}
+
 const deleteExpiredAltcha = `-- name: DeleteExpiredAltcha :execrows
 DELETE FROM authkit.altcha_used WHERE expires_at <= $1::timestamptz
 `
@@ -160,21 +183,6 @@ type DeleteUserEmailTokensParams struct {
 
 func (q *Queries) DeleteUserEmailTokens(ctx context.Context, arg DeleteUserEmailTokensParams) error {
 	_, err := q.db.Exec(ctx, deleteUserEmailTokens, arg.UserID, arg.Purpose)
-	return err
-}
-
-const deleteUserEmailTokensCreatedAfter = `-- name: DeleteUserEmailTokensCreatedAfter :exec
-DELETE FROM authkit.email_tokens WHERE user_id = $1 AND purpose = $2 AND created_at >= $3::timestamptz
-`
-
-type DeleteUserEmailTokensCreatedAfterParams struct {
-	UserID  uuid.UUID
-	Purpose string
-	After   time.Time
-}
-
-func (q *Queries) DeleteUserEmailTokensCreatedAfter(ctx context.Context, arg DeleteUserEmailTokensCreatedAfterParams) error {
-	_, err := q.db.Exec(ctx, deleteUserEmailTokensCreatedAfter, arg.UserID, arg.Purpose, arg.After)
 	return err
 }
 
