@@ -1,0 +1,14 @@
+{{- /*
+  Follows a $ref of the OpenAPI document one step and lays what stands beside it, such as a description, on top.
+  Takes doc and node, returns a map; its "ref" is the name of the schema the reference pointed to.
+*/ -}}
+{{- $node := .node | default dict -}}
+{{- with index $node "$ref" -}}
+  {{- $target := $.doc -}}
+  {{- range after 1 (split . "/") -}}
+    {{- $target = index $target . -}}
+    {{- if not $target }}{{ errorf "openapi: unresolved reference %s" (index $node "$ref") }}{{ end -}}
+  {{- end -}}
+  {{- $node = merge $target $node (dict "ref" (path.Base .)) -}}
+{{- end -}}
+{{- return $node -}}

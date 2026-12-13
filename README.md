@@ -8,6 +8,9 @@
 Embeddable authentication for Go backends on `net/http`, backed by Postgres, with a typed TypeScript client for
 the browser.
 
+Documentation: <https://authkit.johanneskueber.com>, starting with a
+[service to copy and run](https://authkit.johanneskueber.com/docs/getting-started/).
+
 authkit gives a backend the complete account lifecycle as a library: registration with email verification,
 password and passkey login, TOTP with recovery codes, OAuth/OIDC providers, sessions, account management, a GDPR
 data export and grace-period deletion. It owns the Postgres schema `authkit` and the HTTP routes under `/auth/*`
@@ -627,8 +630,9 @@ previous release with gorelease and oasdiff. Releases are immutable and signed; 
 ## Documentation
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): components, boundaries and data flow
-- [docs/security.md](docs/security.md): threat model, guarantees and the host's responsibilities
-- [docs/upgrading.md](docs/upgrading.md): versions, migrations and rollbacks
+- [authkit.johanneskueber.com](https://authkit.johanneskueber.com): the user documentation, from `site/`, with the
+  [security model](https://authkit.johanneskueber.com/docs/security/) and
+  [upgrades](https://authkit.johanneskueber.com/docs/upgrading/)
 - [docs/adr](docs/adr): architecture decision records
 - [api/openapi.yaml](api/openapi.yaml): the HTTP contract
 - [pkg.go.dev](https://pkg.go.dev/github.com/johnnycube/authkit): Go API reference with examples
