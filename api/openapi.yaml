@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: authkit
-  version: 0.1.0
+  version: 0.1.1
   summary: Authentication and account endpoints a host backend mounts with authkit.
   description: |
     JSON over HTTPS between a first-party frontend (`FRONTEND_ORIGIN`) and the API host of the same site.

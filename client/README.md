@@ -5,7 +5,7 @@ endpoint, automatic CSRF handling, passkey ceremonies, ALTCHA solving and a sess
 JavaScript and as a Svelte store.
 
 ```sh
-npm install https://github.com/johnnycube/authkit/releases/download/v0.1.0/johnnycube-authkit-client-0.1.0.tgz
+npm install https://github.com/johnnycube/authkit/releases/download/v0.1.1/johnnycube-authkit-client-0.1.1.tgz
 ```
 
 ```ts

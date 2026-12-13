@@ -399,13 +399,13 @@ SLSA build provenance and a signed `SHA256SUMS`. Depend on the tarball URL; the 
 hash.
 
 ```sh
-npm install https://github.com/johnnycube/authkit/releases/download/v0.1.0/johnnycube-authkit-client-0.1.0.tgz
+npm install https://github.com/johnnycube/authkit/releases/download/v0.1.1/johnnycube-authkit-client-0.1.1.tgz
 ```
 
 ```jsonc
 // package.json
 "dependencies": {
-  "@johnnycube/authkit-client": "https://github.com/johnnycube/authkit/releases/download/v0.1.0/johnnycube-authkit-client-0.1.0.tgz"
+  "@johnnycube/authkit-client": "https://github.com/johnnycube/authkit/releases/download/v0.1.1/johnnycube-authkit-client-0.1.1.tgz"
 }
 ```
 
@@ -413,11 +413,11 @@ Verify a downloaded tarball: the signature ties it to this repository's CI workf
 `ci.yml` after), the attestation to the commit it was built from.
 
 ```sh
-cosign verify-blob --bundle johnnycube-authkit-client-0.1.0.tgz.sigstore.json \
+cosign verify-blob --bundle johnnycube-authkit-client-0.1.1.tgz.sigstore.json \
   --certificate-identity-regexp '^https://github.com/johnnycube/authkit/\.github/workflows/(ci|release)\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  johnnycube-authkit-client-0.1.0.tgz
-gh attestation verify johnnycube-authkit-client-0.1.0.tgz -R johnnycube/authkit
+  johnnycube-authkit-client-0.1.1.tgz
+gh attestation verify johnnycube-authkit-client-0.1.1.tgz -R johnnycube/authkit
 ```
 
 The Go module and the client share one version (the tag): pair `@johnnycube/authkit-client` X.Y.Z with

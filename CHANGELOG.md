@@ -8,12 +8,15 @@ version.
 
 ## [Unreleased]
 
-Security fixes. The server and the verification page have to go live together, because neither works with the older
-version of the other. While they differ, a user who opens a verification link sees an error and is not verified: a
-server at v0.1.0 answers `400 invalid_request` to the new page, and the new server answers `400 password_required` to
-the old one. The link is not used up. Once both are live, the user opens it from the mail again, within its 24 hours.
-The email-change page can follow on its own, since its request is the same. Until then it shows an error to users who
-are signed out or signed in to another account.
+## [0.1.1] - 2026-12-13
+
+Security fixes. They break the HTTP API and the TypeScript client, although this is a patch release. The server and the
+verification page have to go live together, because neither works with the older version of the other. While they
+differ, a user who opens a verification link sees an error and is not verified: a server at v0.1.0 answers
+`400 invalid_request` to the new page, and the new server answers `400 password_required` to the old one. The link is
+not used up. Once both are live, the user opens it from the mail again, within its 24 hours. The email-change page can
+follow on its own, since its request is the same. Until then it shows an error to users who are signed out or signed in
+to another account.
 
 Migrations: none.
 
@@ -189,5 +192,6 @@ Migrations: `00001_init` (schema `authkit`).
   JavaScript, and helpers for mail-link and OAuth result pages. Distributed as a tarball on the GitHub release,
   signed with cosign (keyless), with an SBOM and SLSA provenance.
 
-[Unreleased]: https://github.com/johnnycube/authkit/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/johnnycube/authkit/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/johnnycube/authkit/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/johnnycube/authkit/releases/tag/v0.1.0

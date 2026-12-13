@@ -1,6 +1,6 @@
 {
   "name": "@johnnycube/authkit-client",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Framework-agnostic browser client for authkit: typed endpoints, CSRF, passkeys, ALTCHA and a session store.",
   "license": "MIT",
