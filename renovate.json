@@ -46,6 +46,13 @@
   ],
   "packageRules": [
     {
+      "description": "The website's go.mod pins the theme that site/_vendor holds; both are updated together by hand.",
+      "matchFileNames": [
+        "site/**"
+      ],
+      "enabled": false
+    },
+    {
       "matchManagers": [
         "gomod"
       ],

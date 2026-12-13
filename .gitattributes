@@ -4,3 +4,5 @@ internal/db/db.go linguist-generated=true
 internal/db/models.go linguist-generated=true
 client/src/generated/** linguist-generated=true
 client/package-lock.json linguist-generated=true
+site/_vendor/** linguist-vendored -text
+site/shared/assets/vendor/** linguist-vendored -text
