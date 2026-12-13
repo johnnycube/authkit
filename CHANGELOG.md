@@ -26,6 +26,9 @@ Migrations: none.
   sign-in got a session, and a passkey, a provider, TOTP or a deletion request went through. Such a request now fails
   with `401`, as with wrong credentials or without a session, and an OAuth flow with `?error=state_invalid`. A deletion
   request stops it in the same way.
+- **Blocked password resets.** Requests without a proof of work used up the limit of 3 mails an hour for an address on
+  `POST /auth/password/reset` and `POST /auth/verify/resend`. Only requests with an accepted ALTCHA count now, and each
+  of the two has its own limit, so resends, which send nothing for a verified account, no longer block resets.
 
 ### Changed
 

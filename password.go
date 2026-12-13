@@ -18,7 +18,7 @@ func (a *Auth) handleResetRequest(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if !a.allow(w, r, ruleMailIP, a.ipKey(r)) || !a.allow(w, r, ruleMailAccount, accountKey(req.Email)) || !a.requireAltcha(w, r, req.Altcha) {
+	if !a.allowMail(w, r, req, purposeReset) {
 		return
 	}
 	if email, ok := normalizeEmail(req.Email); ok {

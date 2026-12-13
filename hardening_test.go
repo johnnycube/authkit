@@ -149,6 +149,41 @@ func TestVerifyNeedsAPassword(t *testing.T) {
 	c.ak().Login(email, ownerPassword)
 }
 
+// anybody may ask for mail to an address, so only a solved proof of work counts against that address.
+func TestMailLimitNeedsProofOfWork(t *testing.T) {
+	for _, path := range []string{"/auth/password/reset", "/auth/verify/resend"} {
+		t.Run(path, func(t *testing.T) {
+			e := newEnv(t, withProxy)
+			email := uniqueEmail()
+			attacker := e.clientFrom("203.0.113.7")
+			for range ruleMailAccount.Tokens + 1 {
+				attacker.expect("POST", path, map[string]string{"email": email}, http.StatusForbidden, nil)
+				attacker.expect("POST", path, map[string]string{"email": email, "altcha": "bm9wZQ=="}, http.StatusForbidden, nil)
+			}
+			owner := e.clientFrom("198.51.100.9")
+			for range ruleMailAccount.Tokens {
+				owner.expect("POST", path, map[string]string{"email": email, "altcha": owner.altcha()}, http.StatusAccepted, nil)
+			}
+			owner.expect("POST", path, map[string]string{"email": email, "altcha": owner.altcha()}, http.StatusTooManyRequests, nil)
+		})
+	}
+}
+
+// resends for a verified account send nothing, so they must not use up the owner's password resets in silence.
+func TestMailLimitsAreSeparate(t *testing.T) {
+	paths := []string{"/auth/verify/resend", "/auth/password/reset"}
+	for i, path := range paths {
+		e := newEnv(t, withProxy)
+		email := e.signup(e.client())
+		attacker, owner := e.clientFrom("203.0.113.7"), e.clientFrom("198.51.100.9")
+		for range ruleMailAccount.Tokens {
+			attacker.expect("POST", path, map[string]string{"email": email, "altcha": attacker.altcha()}, http.StatusAccepted, nil)
+		}
+		attacker.expect("POST", path, map[string]string{"email": email, "altcha": attacker.altcha()}, http.StatusTooManyRequests, nil)
+		owner.expect("POST", paths[1-i], map[string]string{"email": email, "altcha": owner.altcha()}, http.StatusAccepted, nil)
+	}
+}
+
 // typing the password on the verification page takes nothing from sudo mode.
 func TestVerifyAttemptsHaveTheirOwnLimit(t *testing.T) {
 	e := newEnv(t)

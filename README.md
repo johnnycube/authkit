@@ -283,7 +283,8 @@ logged and reported, not retried; users recover with "resend verification" or a 
   attempts; a code is accepted once.
 - argon2id (19 MiB per run) is bounded by `MaxConcurrentHashes`; requests wait up to `HashQueueTimeout`, then get
   `503 server_busy`. Unknown accounts run a dummy hash through the same queue.
-- Verifying an address allows 10 password attempts per account in 5 minutes.
+- Reset and resend each allow 3 mails an hour per address and count only after their ALTCHA was accepted, so nobody
+  uses the limit up for free. Verifying an address allows 10 password attempts per account in 5 minutes.
 - Register, reset and resend answer before doing the account work, so timing does not reveal accounts.
 
 ### Email change and revert

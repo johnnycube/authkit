@@ -213,13 +213,21 @@ type emailRequest struct {
 	Altcha string `json:"altcha"`
 }
 
+// allowMail admits an anonymous request for a mail with a token of purpose. The proof of work comes before the
+// per-address limit, or anybody could use that limit up for free and keep the owner from getting mail. Each purpose
+// has its own: resends for a verified account send nothing, so nobody would notice them blocking the reset.
+func (a *Auth) allowMail(w http.ResponseWriter, r *http.Request, req emailRequest, purpose string) bool {
+	return a.allow(w, r, ruleMailIP, a.ipKey(r)) && a.requireAltcha(w, r, req.Altcha) &&
+		a.allow(w, r, ruleMailAccount, purpose+":"+accountKey(req.Email))
+}
+
 func (a *Auth) handleResendVerification(w http.ResponseWriter, r *http.Request) {
 	var req emailRequest
 	if !decode(w, r, &req) {
 		return
 	}
 	email, ok := normalizeEmail(req.Email)
-	if !a.allow(w, r, ruleMailIP, a.ipKey(r)) || !a.allow(w, r, ruleMailAccount, accountKey(req.Email)) || !a.requireAltcha(w, r, req.Altcha) {
+	if !a.allowMail(w, r, req, purposeVerify) {
 		return
 	}
 	if ok {
