@@ -23,8 +23,8 @@ one database, no token juggling, and security defaults that are hard to get righ
 ## Features
 
 - **Sign-in methods**: email and password (argon2id), passkeys (passwordless and as second factor, conditional UI),
-  TOTP with recovery codes, OAuth2 and OpenID Connect providers (GitHub preset; Google and single-tenant Microsoft
-  as OIDC).
+  TOTP with recovery codes, OAuth2 and OpenID Connect providers (GitHub preset; Google as OIDC, single-tenant
+  Microsoft for linking).
 - **Account lifecycle**: email verification, password reset and change, email change with a revert link, session
   list and revocation, sign out everywhere, re-authentication (sudo mode), GDPR export, deletion with a 14-day
   grace period and restore.
@@ -53,6 +53,8 @@ one database, no token juggling, and security defaults that are hard to get righ
   accounts.
 - **Verifying an address** needs the mailed link and the account's password, so nobody activates a password that
   somebody else registered for their address ([ADR 0009](docs/adr/0009-verification-needs-the-password.md)).
+- **Sensitive actions** need a re-authentication within 5 minutes; a provider counts only when its ID token shows a
+  new login ([ADR 0010](docs/adr/0010-provider-logins-and-sudo-mode.md)).
 - **Accounts are never linked by email**: OAuth creates accounts only from provider-verified addresses and links
   identities only from a signed-in session ([ADR 0003](docs/adr/0003-explicit-account-linking.md),
   [ADR 0007](docs/adr/0007-oauth-verified-email.md)).
@@ -228,7 +230,8 @@ language, e.g. `/{lang}/verify`) or completely with `Config.Link`:
    the answer carries `altcha_required: true` and the next attempt needs a payload; see
    [Abuse protection](#abuse-protection).
 4. Sensitive operations answer `403 reauth_required` outside the 5-minute window; call `POST /account/reauth`
-   (password or TOTP), the passkey re-auth ceremony or OAuth with `mode: reauth`, then retry.
+   (password or TOTP), the passkey re-auth ceremony or OAuth with `mode: reauth`, then retry. An OAuth login or
+   `mode: reauth` opens the window only when the provider confirms a new login; see [OAuth providers](#oauth-providers).
 5. `POST /auth/verify` answers `401 password_mismatch` when the password is not the account's, for instance because
    somebody else registered the address last. Nothing is verified and the link stays valid: offer "forgot password",
    which sets a new password and verifies the address.
@@ -308,8 +311,16 @@ providers (`AuthURL`, `TokenURL`, `UserInfoURL`, claim names). `authkit.GitHub(i
 which takes the primary address from `/user/emails`. An account is created only from an address the provider
 marks verified; otherwise the callback answers `?error=email_unverified` and the user registers with a password
 and links the provider later ([ADR 0007](docs/adr/0007-oauth-verified-email.md)). Not supported yet: Apple
-(`form_post` callback, rotating JWT client secret) and Microsoft multi-tenant issuers (`{tenantid}`); single-tenant
-Microsoft and Google work as OIDC providers.
+(`form_post` callback, rotating JWT client secret) and Microsoft multi-tenant issuers (`{tenantid}`). Google works as
+an OIDC provider; so does single-tenant Microsoft, but its ID tokens carry no `email_verified`, so users link it to an
+existing account and cannot sign up with it.
+
+Sudo mode through a provider needs proof of a new login there: `mode: reauth` sends `max_age=0` and checks `auth_time`
+in the ID token, and the result page gets `?error=reauth_not_fresh` when it is missing or old. Plain OAuth2 providers
+(GitHub) answer `400 reauth_unsupported`; Google does not support re-authentication; Microsoft sends `auth_time` only
+as an optional claim of the app registration. A login through a provider opens sudo mode by the same test. Users with
+no other sign-in method set a password through "forgot password", sign in with it and can then do everything else
+([ADR 0010](docs/adr/0010-provider-logins-and-sudo-mode.md)).
 
 ### Testing with authkittest
 

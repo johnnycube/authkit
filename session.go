@@ -113,9 +113,9 @@ func (a *Auth) sessionExpiry(created, now time.Time) time.Time {
 	return exp
 }
 
-// createSession starts a session for u and sets the cookie. It ends in errStaleUser if a password reset or the like ended
-// all sessions since u was read.
-func (a *Auth) createSession(ctx context.Context, w http.ResponseWriter, r *http.Request, u db.AuthkitUser, method string) (db.AuthkitSession, error) {
+// createSession starts a session for u, in sudo mode if the user just authenticated, and sets the cookie. It ends in
+// errStaleUser if a password reset or the like ended all sessions since u was read.
+func (a *Auth) createSession(ctx context.Context, w http.ResponseWriter, r *http.Request, u db.AuthkitUser, method string, sudo bool) (db.AuthkitSession, error) {
 	// A login always replaces the browser's previous session.
 	if old, ok := a.cookieToken(r, cookieSession); ok {
 		if err := a.q.DeleteSessionByTokenHash(ctx, old); err != nil {
@@ -129,10 +129,13 @@ func (a *Auth) createSession(ctx context.Context, w http.ResponseWriter, r *http
 		ua = ua[:256]
 	}
 	sess := db.AuthkitSession{ID: uuid.New(), TokenHash: h, UserID: u.ID, AuthMethod: method, UserAgent: ua,
-		CreatedAt: now, LastSeenAt: now, ExpiresAt: a.sessionExpiry(now, now), ReauthAt: now}
+		CreatedAt: now, LastSeenAt: now, ExpiresAt: a.sessionExpiry(now, now), ReauthAt: time.Unix(0, 0)}
+	if sudo {
+		sess.ReauthAt = now
+	}
 	err := a.inUserTx(ctx, u, func(q *db.Queries, _ pgx.Tx) error {
 		return q.CreateSession(ctx, db.CreateSessionParams{ID: sess.ID, TokenHash: h, UserID: u.ID, AuthMethod: method,
-			UserAgent: ua, Now: now, ExpiresAt: sess.ExpiresAt})
+			UserAgent: ua, Now: now, ExpiresAt: sess.ExpiresAt, ReauthAt: sess.ReauthAt})
 	})
 	if err != nil {
 		return sess, err

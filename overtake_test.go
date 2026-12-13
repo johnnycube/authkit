@@ -221,6 +221,7 @@ func TestResetOvertakesRequests(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newMockProvider(t)
 			e := newEnv(t, withProviders(oidcProvider(m)))
+			m.now = e.clock.Now
 			m.signIn(mockIdentity{Sub: "s1", Email: uniqueEmail(), Verified: true})
 			c, email := e.loggedIn()
 			if got := e.overtakenByReset(email, tc.prepare(t, e, c, email)); got != tc.want {
@@ -247,6 +248,7 @@ func TestResetOvertakesSecondFactor(t *testing.T) {
 func TestUnlinkOvertakesOAuthLogin(t *testing.T) {
 	m := newMockProvider(t)
 	e := newEnv(t, withProviders(oidcProvider(m)))
+	m.now = e.clock.Now
 	m.signIn(mockIdentity{Sub: "s1", Email: uniqueEmail(), Verified: true})
 	c, email := e.loggedIn()
 	oauthFlow(t, c, "mock", "link")

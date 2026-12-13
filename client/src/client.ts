@@ -113,7 +113,10 @@ export interface AuthClient {
   /** Sudo mode with { password }, { code } or { recovery_code }; returns the end of the window. */
   reauth(input: ReauthInput): Promise<string>;
   reauthWithPasskey(): Promise<string>;
-  /** Sudo mode through a linked provider (navigates away). */
+  /**
+   * Sudo mode through a new login at a linked OpenID Connect provider (navigates away). Plain OAuth 2.0 providers
+   * answer reauth_unsupported; the result page gets reauth_not_fresh when the provider confirms no new login.
+   */
   reauthWithOAuth(provider: string, language?: Language): Promise<void>;
   /** Runs action; on reauth_required runs reauthenticate (e.g. a password prompt) and retries once. */
   withReauth<T>(action: () => Promise<T>, reauthenticate: () => Promise<unknown>): Promise<T>;

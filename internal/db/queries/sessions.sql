@@ -1,6 +1,6 @@
 -- name: CreateSession :exec
 INSERT INTO authkit.sessions (id, token_hash, user_id, auth_method, user_agent, created_at, last_seen_at, expires_at, reauth_at)
-VALUES (@id, @token_hash, @user_id, @auth_method, @user_agent, sqlc.arg(now)::timestamptz, sqlc.arg(now)::timestamptz, sqlc.arg(expires_at)::timestamptz, sqlc.arg(now)::timestamptz);
+VALUES (@id, @token_hash, @user_id, @auth_method, @user_agent, sqlc.arg(now)::timestamptz, sqlc.arg(now)::timestamptz, sqlc.arg(expires_at)::timestamptz, sqlc.arg(reauth_at)::timestamptz);
 
 -- name: GetSessionByTokenHash :one
 SELECT sqlc.embed(s), sqlc.embed(u)

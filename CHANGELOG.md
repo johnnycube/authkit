@@ -21,6 +21,9 @@ Migrations: none.
   was registered last. Somebody could register an address they do not own, let its owner open the link, and sign in
   with their own password; a passkey added then survived the owner's password reset. Verifying now needs the mailed
   token and the account's password ([ADR 0009](docs/adr/0009-verification-needs-the-password.md)).
+- **Sudo mode without a new login.** Re-authentication through a provider, and a sign-in through it, opened sudo mode
+  although the provider had only used its existing session in that browser. Both now need a new login there, shown by
+  `auth_time` in the ID token ([ADR 0010](docs/adr/0010-provider-logins-and-sudo-mode.md)).
 - **Sudo mode with a touch.** A passkey as second factor did not have to verify the user, although it opens sudo mode.
   It now needs the PIN, the fingerprint or the face, as a sign-in without a password and the re-authentication do.
 - **Requests that outlived a password reset.** A request under way while the owner reset or changed the password,
@@ -41,6 +44,11 @@ Migrations: none.
   `401 password_mismatch` (nothing is verified, the token stays usable) and `503 server_busy`, and at most 10 attempts
   per account in 5 minutes. A client that sends only the token verifies nothing.
 - **Breaking:** the TypeScript client's `verifyEmail(token)` is now `verifyEmail({ token, password })`.
+- **Breaking:** `POST /auth/oauth/{provider}/start` with `mode: reauth` answers `400 reauth_unsupported` for plain
+  OAuth2 providers such as GitHub. With OpenID Connect providers the result page can get `?error=reauth_not_fresh`.
+- **Breaking:** a sign-in through a provider no longer starts in sudo mode unless the provider confirms a new login or
+  authkit checked a second factor. Setting a first password or adding a passkey right after such a sign-in answers
+  `403 reauth_required`.
 - A passkey as second factor needs user verification. Registering one always did, so this concerns only people whose
   device can no longer verify them, for example because the screen lock was turned off. They use a TOTP or recovery
   code, or turn it on again. Without either, an operator has to delete the passkey, since a password reset keeps it.
@@ -50,13 +58,16 @@ Migrations: none.
 
 ### Added
 
-- Audit event `email_verification_failed`.
+- Audit event `email_verification_failed`, and `reauth_failed` also for a provider login that was not new.
 
 ### What apps have to change
 
 - The page at `LinkVerify` asks for the password and sends it with the token; see the Astro example in the README. On
   `password_mismatch` it offers "forgot password", which sets a new password and verifies the address. Tests that post
   to `/auth/verify` send the password too.
+- Apps with OAuth providers show texts for `reauth_unsupported` and `reauth_not_fresh`, and offer users who have no
+  password, passkey or TOTP a password reset by mail. After it they sign in with the password and can delete the
+  account, add a passkey or change the address. This concerns every user who signed up through GitHub or Google.
 
 ### Accounts that may be affected
 

@@ -53,7 +53,7 @@ External libraries do the security-critical work: argon2id (`alexedwards/argon2i
 - **Sessions** (ADR 0002): 32 random bytes in a `__Host-` cookie (HttpOnly, Secure, SameSite=Lax); Postgres stores
   `HMAC-SHA256(SESSION_KEY, token)`. Every authenticated request looks the hash up, slides the 30-day expiry at most
   once a minute (never past 90 days after login) and attaches the user. Sudo mode is `sessions.reauth_at` within
-  5 minutes.
+  5 minutes; an OAuth login sets it only when the provider's `auth_time` shows a new login (ADR 0010).
 - **Mail tokens** (verify, reset, email change, revert, deletion cancel) are the same kind of token, stored hashed
   with purpose, target address, the account's address and security version at issue time and expiry, consumed
   atomically (`UPDATE … WHERE used_at IS NULL … RETURNING`). Verifying also needs the account's password (ADR 0009).

@@ -33,7 +33,15 @@ type mockProvider struct {
 	nonce  string // overrides the nonce in ID tokens when set
 	failID bool   // omit the id_token
 	emails []map[string]any
+
+	now        func() time.Time // the provider's clock; default time.Now
+	loggedInAt time.Time        // the browser's live provider session; zero asks for a login
+	ignoreAge  bool             // ignores max_age and prompt, like Google
+	authTime   any              // overrides auth_time in ID tokens when set; noAuthTime omits it
+	lastAuth   url.Values       // the latest authorization request
 }
+
+const noAuthTime = "omit"
 
 type mockIdentity struct {
 	Sub      string
@@ -46,6 +54,7 @@ type mockGrant struct {
 	challenge string
 	nonce     string
 	redirect  string
+	authTime  any
 }
 
 func newMockProvider(t *testing.T) *mockProvider {
@@ -53,7 +62,7 @@ func newMockProvider(t *testing.T) *mockProvider {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := &mockProvider{t: t, key: key, codes: map[string]mockGrant{}}
+	m := &mockProvider{t: t, key: key, codes: map[string]mockGrant{}, now: time.Now}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -100,8 +109,16 @@ func (m *mockProvider) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.mu.Lock()
+	m.lastAuth = q
+	if fresh := q.Get("max_age") == "0" || q.Get("prompt") == "login"; m.loggedInAt.IsZero() || (fresh && !m.ignoreAge) {
+		m.loggedInAt = m.now()
+	}
+	at := m.authTime
+	if at == nil {
+		at = m.loggedInAt.Unix()
+	}
 	code := randomHex(8)
-	m.codes[code] = mockGrant{id: m.next, challenge: q.Get("code_challenge"), nonce: q.Get("nonce"), redirect: q.Get("redirect_uri")}
+	m.codes[code] = mockGrant{id: m.next, challenge: q.Get("code_challenge"), nonce: q.Get("nonce"), redirect: q.Get("redirect_uri"), authTime: at}
 	m.mu.Unlock()
 	http.Redirect(w, r, q.Get("redirect_uri")+"?"+url.Values{"code": {code}, "state": {q.Get("state")}}.Encode(), http.StatusFound)
 }
@@ -124,10 +141,14 @@ func (m *mockProvider) token(w http.ResponseWriter, r *http.Request) {
 	}
 	signer, _ := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: m.key}, (&jose.SignerOptions{}).WithHeader("kid", "k1"))
 	now := time.Now()
-	idt, _ := jwt.Signed(signer).Claims(map[string]any{
+	claims := map[string]any{
 		"iss": m.srv.URL, "sub": g.id.Sub, "aud": "client", "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
 		"nonce": nonce, "email": g.id.Email, "email_verified": g.id.Verified,
-	}).Serialize()
+	}
+	if g.authTime != noAuthTime {
+		claims["auth_time"] = g.authTime
+	}
+	idt, _ := jwt.Signed(signer).Claims(claims).Serialize()
 	body := map[string]any{"access_token": "at-" + g.id.Sub, "token_type": "Bearer", "expires_in": 3600}
 	if !failID {
 		body["id_token"] = idt
@@ -206,6 +227,7 @@ func TestOAuthDisabledByDefault(t *testing.T) {
 func TestOAuthSignupLoginLinkUnlink(t *testing.T) {
 	m := newMockProvider(t)
 	e := newEnv(t, withProviders(oidcProvider(m)))
+	m.now = e.clock.Now
 	c := e.client()
 	var list struct {
 		Providers []struct {

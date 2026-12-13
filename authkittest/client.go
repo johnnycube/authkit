@@ -227,7 +227,7 @@ func Session(t testing.TB, pool *pgxpool.Pool, sessionKey []byte, userID uuid.UU
 	}
 	tok, h := token.NewHasher(sessionKey).New()
 	err := db.New(pool).CreateSession(context.Background(), db.CreateSessionParams{ID: uuid.New(), TokenHash: h, UserID: userID,
-		AuthMethod: "test", UserAgent: "authkittest", Now: o.Now, ExpiresAt: o.Now.Add(o.TTL)})
+		AuthMethod: "test", UserAgent: "authkittest", Now: o.Now, ExpiresAt: o.Now.Add(o.TTL), ReauthAt: o.Now})
 	if err != nil {
 		t.Fatalf("authkittest: create session: %v", err)
 	}

@@ -393,7 +393,9 @@ export interface paths {
      *     redirects to `/auth/oauth/{provider}/callback`, which redirects to the frontend's OAuth result page.
      *     - `login`: sign in or create an account; never links to an existing account by email.
      *     - `link`: add the identity to the signed-in account (session and sudo mode required).
-     *     - `reauth`: refresh sudo mode with an identity already linked to the signed-in account.
+     *     - `reauth`: refresh sudo mode with an identity already linked to the signed-in account. Asks the provider
+     *       for a new login (`max_age=0`) and checks its time in the ID token, so it needs an OpenID Connect provider
+     *       that sends `auth_time`; a plain OAuth 2.0 provider answers `reauth_unsupported`.
      */
     post: operations["startOAuth"];
     delete?: never;
@@ -1584,7 +1586,7 @@ export interface operations {
           };
         };
       };
-      /** @description invalid_mode */
+      /** @description invalid_mode, reauth_unsupported */
       400: components["responses"]["BadRequest"];
       /** @description unauthorized (link, reauth) */
       401: components["responses"]["Unauthorized"];
@@ -1614,7 +1616,8 @@ export interface operations {
        * @description Redirect to the frontend's OAuth result page with `?status=` (`ok`, `mfa_required`, `restore_required`,
        *     `verification_required`, `linked`, `reauthenticated`) or `?error=` (`state_invalid`, `access_denied`,
        *     `provider_error`, `email_required`, `email_unverified`, `account_exists`, `identity_in_use`,
-       *     `identity_mismatch`). `email_unverified`: the provider does not vouch for the address, so no account is
+       *     `identity_mismatch`, `reauth_not_fresh`). `reauth_not_fresh`: the provider did not confirm a new login,
+       *     so sudo mode stays closed. `email_unverified`: the provider does not vouch for the address, so no account is
        *     created; the user registers with a password and links the provider later. For `mfa_required` and
        *     `restore_required` the frontend continues with the pending-login endpoints.
        */

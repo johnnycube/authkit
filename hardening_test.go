@@ -300,3 +300,132 @@ func TestEmailChangeFailureIsLogged(t *testing.T) {
 		t.Fatal("failure not logged")
 	}
 }
+
+// liveProvider is an identity provider whose session in this browser is a month old.
+func liveProvider(t *testing.T, e func() *env) *mockProvider {
+	m := newMockProvider(t)
+	m.now = func() time.Time { return e().clock.Now() }
+	m.loggedInAt = time.Now().Add(-30 * 24 * time.Hour)
+	return m
+}
+
+// re-authentication through a provider needs a login that happened for it.
+func TestOAuthReauthNeedsFreshLogin(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(m *mockProvider, now time.Time)
+		want  string
+	}{
+		{"provider asks again", func(*mockProvider, time.Time) {}, "reauthenticated"},
+		{"provider keeps its session", func(m *mockProvider, _ time.Time) { m.ignoreAge = true }, "reauth_not_fresh"},
+		{"no auth_time", func(m *mockProvider, _ time.Time) { m.authTime = noAuthTime }, "reauth_not_fresh"},
+		{"auth_time is not a number", func(m *mockProvider, _ time.Time) { m.authTime = "now" }, "reauth_not_fresh"},
+		{"provider clock slightly behind", func(m *mockProvider, now time.Time) { m.authTime = now.Add(-authTimeLeeway + 5*time.Second).Unix() }, "reauthenticated"},
+		{"login before the flow", func(m *mockProvider, now time.Time) { m.authTime = now.Add(-authTimeLeeway - 5*time.Second).Unix() }, "reauth_not_fresh"},
+		{"login in the future", func(m *mockProvider, now time.Time) { m.authTime = now.Add(time.Hour).Unix() }, "reauth_not_fresh"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var e *env
+			m := liveProvider(t, func() *env { return e })
+			e = newEnv(t, withProviders(oidcProvider(m)))
+			c, _ := e.loggedIn()
+			m.signIn(mockIdentity{Sub: "s1", Email: uniqueEmail(), Verified: true})
+			if q := oauthFlow(t, c, "mock", "link"); q.Get("status") != "linked" {
+				t.Fatalf("link %v", q)
+			}
+			e.clock.Advance(time.Hour)
+			tc.setup(m, e.clock.Now())
+			q := oauthFlow(t, c, "mock", "reauth")
+			if got := q.Get("status") + q.Get("error"); got != tc.want {
+				t.Fatalf("got %s, want %s", got, tc.want)
+			}
+			if m.lastAuth.Get("max_age") != "0" {
+				t.Fatalf("no fresh login requested: %v", m.lastAuth)
+			}
+			want := http.StatusForbidden
+			if tc.want == "reauthenticated" {
+				want = http.StatusOK
+			}
+			c.expect("GET", "/account/export", nil, want, nil)
+		})
+	}
+}
+
+// signing in through a live provider session is no detour into sudo mode.
+func TestOAuthLoginOpensSudoOnlyWhenFresh(t *testing.T) {
+	var e *env
+	m := liveProvider(t, func() *env { return e })
+	e = newEnv(t, withProviders(oidcProvider(m)))
+	email := uniqueEmail()
+	m.signIn(mockIdentity{Sub: "s1", Email: email, Verified: true})
+
+	c := e.client()
+	if q := oauthFlow(t, c, "mock", "login"); q.Get("status") != "ok" {
+		t.Fatalf("login %v", q)
+	}
+	if m.lastAuth.Has("max_age") {
+		t.Fatal("an ordinary login asks for fresh credentials")
+	}
+	var acct accountResponse
+	c.expect("GET", "/account", nil, http.StatusOK, &acct)
+	if acct.ReauthenticatedUntil != nil {
+		t.Fatal("account view claims sudo mode")
+	}
+	c.expect("POST", "/account/passkeys/begin", nil, http.StatusForbidden, nil)
+	if q := oauthFlow(t, c, "mock", "reauth"); q.Get("status") != "reauthenticated" {
+		t.Fatalf("reauth %v", q)
+	}
+	c.expect("POST", "/account/passkeys/begin", nil, http.StatusOK, nil)
+
+	// A restored account gets no sudo mode on the way either.
+	c.expect("POST", "/account/deletion", nil, http.StatusAccepted, nil)
+	m.loggedInAt = e.clock.Now().Add(-time.Hour)
+	c = e.client()
+	if q := oauthFlow(t, c, "mock", "login"); q.Get("status") != "restore_required" {
+		t.Fatalf("restore offer %v", q)
+	}
+	c.expect("POST", "/auth/login/restore", nil, http.StatusOK, nil)
+	c.expect("GET", "/account/export", nil, http.StatusForbidden, nil)
+
+	// A login typed at the provider just now counts, and so does a second factor checked here.
+	m.loggedInAt = time.Time{}
+	c = e.client()
+	oauthFlow(t, c, "mock", "login")
+	secret, _ := enableTOTP(t, e, c)
+	m.loggedInAt = e.clock.Now().Add(-time.Hour)
+	e.clock.Advance(30 * time.Second)
+	c = e.client()
+	if q := oauthFlow(t, c, "mock", "login"); q.Get("status") != "mfa_required" {
+		t.Fatalf("second factor %v", q)
+	}
+	c.expect("POST", "/auth/login/totp", map[string]string{"code": totpCode(t, e, secret)}, http.StatusOK, nil)
+	c.expect("GET", "/account/export", nil, http.StatusOK, nil)
+}
+
+// a plain OAuth 2.0 provider cannot prove a login; an account with nothing else gets on with a password set by mail.
+func TestPlainOAuthAccountLeavesSudoDeadEndByMail(t *testing.T) {
+	m := newMockProvider(t)
+	plain := OAuthProvider{Name: "plain", ClientID: "client", ClientSecret: "secret", AuthURL: m.srv.URL + "/authorize",
+		TokenURL: m.srv.URL + "/token", UserInfoURL: m.srv.URL + "/userinfo", SubjectClaim: "id", EmailClaim: "mail", EmailVerifiedClaim: "verified"}
+	e := newEnv(t, withProviders(plain))
+	c, email := e.client(), uniqueEmail()
+	m.signIn(mockIdentity{Sub: "gh", Email: email})
+	if q := oauthFlow(t, c, "plain", "login"); q.Get("status") != "ok" {
+		t.Fatalf("login %v", q)
+	}
+	if r := c.do("POST", "/auth/oauth/plain/start", map[string]string{"mode": "reauth"}); r.StatusCode != http.StatusBadRequest || r.errCode() != "reauth_unsupported" {
+		t.Fatalf("reauth: %d %s", r.StatusCode, r.body)
+	}
+	c.expect("POST", "/account/password", map[string]string{"new_password": testPassword}, http.StatusForbidden, nil)
+	c.expect("POST", "/account/deletion", nil, http.StatusForbidden, nil)
+
+	c.resetPassword(email, testPassword)
+	c.ak().Login(email, testPassword)
+	var acct accountResponse
+	c.expect("GET", "/account", nil, http.StatusOK, &acct)
+	if !acct.HasPassword || acct.Identities != 1 {
+		t.Fatalf("account after the reset %+v", acct)
+	}
+	c.expect("POST", "/account/deletion", nil, http.StatusAccepted, nil)
+}

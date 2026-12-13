@@ -14,3 +14,4 @@ A change to a recorded decision gets a new ADR that supersedes the old one.
 | [0007](0007-oauth-verified-email.md) | OAuth creates accounts only from provider-verified addresses |
 | [0008](0008-public-surface-and-stability.md) | Public surface and stability |
 | [0009](0009-verification-needs-the-password.md) | Verifying an address needs the password |
+| [0010](0010-provider-logins-and-sudo-mode.md) | A provider login opens sudo mode only when it is fresh |

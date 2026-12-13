@@ -188,7 +188,7 @@ func (a *Auth) handlePasskeyLoginFinish(w http.ResponseWriter, r *http.Request) 
 		a.internalError(w, r, err)
 		return
 	}
-	a.respondLogin(w, r, found.u, "passkey", true, "passkey_invalid")
+	a.respondLogin(w, r, found.u, "passkey", true, true, "passkey_invalid")
 }
 
 func (a *Auth) handleReauthPasskeyBegin(w http.ResponseWriter, r *http.Request, p *principal) {

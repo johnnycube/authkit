@@ -36,6 +36,7 @@ const (
 type pendingData struct {
 	Stage    string                `json:"stage"`
 	Method   string                `json:"method"`
+	Sudo     bool                  `json:"sudo"`
 	Version  int64                 `json:"version"` // security version when the first factor was checked
 	WebAuthn *webauthn.SessionData `json:"webauthn,omitempty"`
 }
@@ -124,7 +125,7 @@ func (a *Auth) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "email_not_verified")
 		return
 	}
-	a.respondLogin(w, r, u, "password", false, "invalid_credentials")
+	a.respondLogin(w, r, u, "password", false, true, "invalid_credentials")
 }
 
 // loginGate applies the per-IP bucket and backoff, then demands an ALTCHA once failures pile up.
@@ -150,8 +151,8 @@ func (a *Auth) loginGate(w http.ResponseWriter, r *http.Request, ip, acct, altch
 }
 
 // respondLogin answers with proceed's result, or with 401 and the code stale if the credentials were replaced meanwhile.
-func (a *Auth) respondLogin(w http.ResponseWriter, r *http.Request, u db.AuthkitUser, method string, mfaDone bool, stale string) {
-	resp, err := a.proceed(r.Context(), w, r, u, method, mfaDone)
+func (a *Auth) respondLogin(w http.ResponseWriter, r *http.Request, u db.AuthkitUser, method string, mfaDone, sudo bool, stale string) {
+	resp, err := a.proceed(r.Context(), w, r, u, method, mfaDone, sudo)
 	if errors.Is(err, errStaleUser) {
 		a.audit(r.Context(), "login_failed", u.ID)
 		writeJSON(w, http.StatusUnauthorized, loginFailure{Error: stale})
@@ -164,8 +165,9 @@ func (a *Auth) respondLogin(w http.ResponseWriter, r *http.Request, u db.Authkit
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// proceed takes a user past the first factor: second factor, restore offer or session.
-func (a *Auth) proceed(ctx context.Context, w http.ResponseWriter, r *http.Request, u db.AuthkitUser, method string, mfaDone bool) (loginResponse, error) {
+// proceed takes a user past the first factor: second factor, restore offer or session. sudo says whether a factor
+// was checked just now, which a provider's older login session does not show.
+func (a *Auth) proceed(ctx context.Context, w http.ResponseWriter, r *http.Request, u db.AuthkitUser, method string, mfaDone, sudo bool) (loginResponse, error) {
 	if !mfaDone {
 		methods, err := a.mfaMethods(ctx, u)
 		if err != nil {
@@ -177,9 +179,9 @@ func (a *Auth) proceed(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	}
 	if u.DeletionRequestedAt != nil {
 		at := u.DeletionRequestedAt.Add(a.cfg.DeletionGrace)
-		return loginResponse{Status: "restore_required", DeletionScheduledFor: &at}, a.startPending(ctx, w, u, pendingData{Stage: stageRestore, Method: method})
+		return loginResponse{Status: "restore_required", DeletionScheduledFor: &at}, a.startPending(ctx, w, u, pendingData{Stage: stageRestore, Method: method, Sudo: sudo})
 	}
-	sess, err := a.createSession(ctx, w, r, u, method)
+	sess, err := a.createSession(ctx, w, r, u, method, sudo)
 	if err != nil {
 		return loginResponse{}, err
 	}
@@ -286,7 +288,7 @@ func (a *Auth) finishSecondFactor(w http.ResponseWriter, r *http.Request, p *pen
 		a.internalError(w, r, err)
 		return
 	}
-	resp, err := a.proceed(r.Context(), w, r, p.user, p.data.Method, true)
+	resp, err := a.proceed(r.Context(), w, r, p.user, p.data.Method, true, true)
 	if err != nil {
 		a.pendingError(w, r, err)
 		return
@@ -446,5 +448,5 @@ func (a *Auth) handleLoginRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	p.user.DeletionRequestedAt = nil
 	a.clearCookie(w, cookiePending)
-	a.respondLogin(w, r, p.user, p.data.Method, true, "pending_expired")
+	a.respondLogin(w, r, p.user, p.data.Method, true, p.data.Sudo, "pending_expired")
 }

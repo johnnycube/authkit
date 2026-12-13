@@ -29,6 +29,7 @@ export const serverErrorCodes = [
   "email_in_use",
   "email_unchanged",
   "invalid_mode",
+  "reauth_unsupported",
   "unknown_provider",
   "unsupported_language",
   "totp_enabled",
