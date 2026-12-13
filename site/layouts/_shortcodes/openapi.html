@@ -1,0 +1,42 @@
+{{- /*
+  The HTTP API as Markdown, from openapi.yaml beside the page: one section per tag, one per endpoint, then the types.
+  Call it with {{% openapi %}}, so that its headings reach the table of contents and the page's .md.
+  The file is a copy of api/openapi.yaml; site/check-extra.sh compares the two.
+*/ -}}
+{{- $doc := (.Page.Resources.Get "openapi.yaml") | transform.Unmarshal -}}
+{{- $titles := dict "session" "Sign-in and sign-out" "registration" "Registration" "recovery" "Links from mails" "passkeys" "Passkeys" "oauth" "OAuth" "account" "Account" -}}
+{{- range $tag := $doc.tags }}
+
+## {{ index $titles .name }} {#tag-{{ .name }}}
+{{ range $path, $methods := $doc.paths }}{{ range $method := slice "get" "post" "patch" "delete" }}{{ with index $methods $method }}{{ if eq (cond (in .tags "passkeys") "passkeys" (index .tags 0)) $tag.name }}{{ $op := . }}
+
+### {{ upper $method }} {{ $path }} {#{{ $op.operationId | lower }}}
+
+{{ $op.summary | safeHTML }}.
+
+{{ with $op.description }}{{ . | safeHTML }}{{ end }}
+{{ $needs := slice }}{{ range $op.security }}{{ if isset . "session" }}{{ $needs = $needs | append "the session cookie" }}{{ end }}{{ if isset . "csrf" }}{{ $needs = $needs | append "the CSRF token" }}{{ end }}{{ end }}
+{{ with $needs }}Needs {{ delimit . " and " }}.{{ end }}
+{{ with $op.requestBody }}{{ $body := partial "openapi/resolve.html" (dict "doc" $doc "node" .) }}
+Request body:
+
+{{ partial "openapi/fields.html" (dict "doc" $doc "node" (index $body.content "application/json").schema "column" "Required") | safeHTML }}
+{{ end }}
+| Status | Body | Meaning |
+| --- | --- | --- |
+{{ range $status, $node := $op.responses }}{{ $r := partial "openapi/resolve.html" (dict "doc" $doc "node" $node) -}}
+{{- $type := "none" }}{{ with index ($r.content | default dict) "application/json" }}{{ $s := partial "openapi/resolve.html" (dict "doc" $doc "node" .schema) }}{{ $type = "JSON" -}}
+{{- $t := partial "openapi/type.html" (dict "doc" $doc "node" .schema) }}{{ if hasPrefix $t "[" }}{{ $type = $t -}}
+{{- else if and $s.properties (lt (int $status) 400) }}{{ $names := slice }}{{ range $n, $p := $s.properties }}{{ $pt := partial "openapi/type.html" (dict "doc" $doc "node" $p) }}{{ $names = $names | append (cond (hasPrefix $pt "list of [") (printf "`%s`: %s" $n $pt) (printf "`%s`" $n)) }}{{ end }}{{ $type = delimit $names ", " -}}
+{{- else if ge (int $status) 400 }}{{ $type = cond (in (printf "%v" .schema) "Failure") "`error`, `altcha_required`" "`error`" }}{{ end }}{{ end -}}
+| {{ $status }} | {{ $type }} | {{ $about := replace (strings.TrimSpace $r.description) "\n" " " }}{{ if ge (int $status) 400 }}{{ $about = replaceRE `[a-z]+(?:_[a-z*]+)+` "`$0`" (replace $about "`" "") }}{{ end }}{{ $about | safeHTML }} |
+{{ end }}
+{{ end }}{{ end }}{{ end }}{{ end }}{{ end }}
+
+## Types {#types}
+{{ range $name := slice "Account" "AltchaChallenge" "CeremonyResponse" "ExportDocument" "Identity" "LoginResponse" "Passkey" "Session" "User" }}
+
+### {{ $name }} {#type-{{ lower $name }}}
+
+{{ partial "openapi/fields.html" (dict "doc" $doc "node" (index $doc.components.schemas $name) "column" "Always there") | safeHTML }}
+{{ end }}

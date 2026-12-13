@@ -1,0 +1,6 @@
+{{- /* Hextra v0.13.0, _partials/navbar-title.html, cut down to what this site uses. Changed: on a phone the name is "authkit" without "for Go", which has no room there. Compare again when the theme is updated. */ -}}
+{{- $logo := .Site.Params.navbar.logo -}}
+<a class="hx:flex hx:items-center hx:hover:opacity-75 hx:ltr:mr-auto hx:rtl:ml-auto" href="{{ .Site.Home.RelPermalink }}">
+  <img class="hx:mr-2 hx:block" src="{{ $logo.path | relURL }}" alt="Logo" height="{{ $logo.height }}" width="{{ $logo.width }}" />
+  <span class="ak-brand hx:mr-2 hx:font-extrabold hx:select-none">authkit<span> for Go</span></span>
+</a>

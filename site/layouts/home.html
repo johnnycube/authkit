@@ -1,0 +1,114 @@
+{{- /*
+  The home page: what authkit is, one sign-in as a ledger with the Go code that serves it, what it covers, who owns
+  what, and when to use something else. Its words are the front matter of content/_index.md, which also documents the
+  fields; this file only lays them out.
+
+  The ledger is switched by radio buttons and CSS (assets/css/site.css), so it works without JavaScript and with the
+  arrow keys. All four tables lie in the same grid cell: the sheet keeps its height, and empty lines follow the total.
+*/ -}}
+{{ define "main" }}
+  {{- $p := .Params -}}
+  {{- $version := partial "docs/release.html" . -}}
+  <div class="hx:mx-auto hx:flex hextra-max-page-width">
+    {{ partial "sidebar.html" (dict "context" . "disableSidebar" true) }}
+    <main id="content" class="ak">
+      <header class="ak-head">
+        {{- /* A word with a hyphen, such as "sign-in", stays on one line of the heading. */}}
+        <h1>{{ replaceRE `([^\s-]+(?:-[^\s-]+)+)` `<span class="ak-nobreak">$1</span>` (htmlEscape $p.statement) | safeHTML }}</h1>
+        <div class="ak-intro">
+          <p class="ak-lead">{{ partial "home/md.html" $p.lead }}</p>
+          <p class="ak-get"><code tabindex="0" role="region" aria-label="Command that installs the module">{{ replace $p.get "{version}" $version }}</code></p>
+          <p class="ak-go"><a href="{{ partial "docs/link.html" "/docs/getting-started" }}">Build a first service</a> <a href="{{ partial "docs/link.html" "/docs/security" }}">Read the security model</a></p>
+          <p class="ak-small">{{ partial "home/md.html" $p.name }}</p>
+        </div>
+      </header>
+
+      <div class="ak-spread">
+        <section class="ak-ledger" aria-labelledby="ledger">
+          <h2 id="ledger">{{ $p.ledger.title }}</h2>
+          <p class="ak-text">{{ partial "home/md.html" $p.ledger.intro }}</p>
+          <fieldset class="ak-switch">
+            <legend>Sign in with</legend>
+            {{- range $i, $m := $p.ledger.methods }}
+            <label><input type="radio" name="method" value="{{ $m.id }}"{{ if not $i }} checked{{ end }} /><span>{{ $m.name }}</span></label>
+            {{- end }}
+          </fieldset>
+          <div class="ak-sheet">
+            {{- range $m := $p.ledger.methods }}
+            {{- $in := 0 }}{{ $out := 0 }}
+            <table class="ak-entries" data-method="{{ $m.id }}">
+              <caption>{{ partial "home/md.html" $m.note }}</caption>
+              <thead><tr><th scope="col"><span class="docs-sr">Entry</span></th><th scope="col">In</th><th scope="col">Out</th></tr></thead>
+              {{- range $m.trips }}
+              <tbody>
+                <tr class="ak-request"><th scope="rowgroup"><span><code>{{ .request }}</code> <code>{{ .answer }}</code></span></th><td></td><td></td></tr>
+                {{- range .lines }}
+                {{- $in = add $in (.in | default 0) }}{{ $out = add $out (.out | default 0) }}
+                <tr class="{{ if .away }}ak-away{{ end }}{{ if .own }}ak-own{{ end }}{{ if .out }} ak-out{{ end }}">
+                  <td>{{ if .own }}<span class="ak-mark" aria-hidden="true"></span><span class="docs-sr">Extra: </span>{{ end }}{{ partial "home/md.html" .text }}</td>
+                  <td>{{ with .in }}{{ . }}{{ end }}</td>
+                  <td>{{ with .out }}{{ . }}{{ end }}</td>
+                </tr>
+                {{- end }}
+              </tbody>
+              {{- end }}
+              <tfoot>
+                <tr><th scope="row">{{ partial "home/md.html" $p.ledger.balance }}</th><td>{{ $in }}</td><td>{{ $out }}</td></tr>
+              </tfoot>
+            </table>
+            {{- if ne (sub $in $out) 3 }}{{ errorf "content/_index.md: the ledger of %s does not balance: %d in, %d out" $m.id $in $out }}{{ end }}
+            {{- end }}
+          </div>
+          <p class="ak-small"><span class="ak-legend"><span class="ak-mark" aria-hidden="true"></span> {{ $p.ledger.legend }}</span> {{ partial "home/md.html" $p.ledger.source }}</p>
+        </section>
+
+        <section class="ak-code" aria-labelledby="code">
+          <h2 id="code">{{ $p.code.title }}</h2>
+          <p class="ak-text">{{ partial "home/md.html" $p.code.text }}</p>
+          {{- /* gofmt indents with tabs; here four spaces, to fit the column. */}}
+          <div class="ak-source" tabindex="0" role="region" aria-label="Go code that mounts authkit">{{ transform.Highlight $p.code.source "go" }}</div>
+          <ul role="list">
+            {{- range $p.code.links }}
+            <li><a href="{{ partial "docs/link.html" .link }}">{{ partial "home/md.html" .text }}</a></li>
+            {{- end }}
+          </ul>
+        </section>
+      </div>
+
+      <section class="ak-part" aria-labelledby="covers">
+        <h2 id="covers">{{ $p.covers.title }}</h2>
+        <dl class="ak-covers">
+          {{- range $p.covers.rows }}
+          <div><dt>{{ .term }}</dt><dd>{{ partial "home/md.html" .text }}</dd></div>
+          {{- end }}
+        </dl>
+      </section>
+
+      <section class="ak-part" aria-labelledby="border">
+        <h2 id="border">{{ $p.border.title }}</h2>
+        <div class="ak-border">
+          {{- range slice $p.border.authkit $p.border.host }}
+          <div>
+            <h3>{{ .name }}</h3>
+            <ul role="list">{{ range .items }}<li>{{ partial "home/md.html" . }}</li>{{ end }}</ul>
+          </div>
+          {{- end }}
+        </div>
+      </section>
+
+      <section class="ak-part" aria-labelledby="not">
+        <h2 id="not">{{ $p.not.title }}</h2>
+        <ul class="ak-not">
+          {{- range $p.not.items }}
+          <li>{{ partial "home/md.html" . }}</li>
+          {{- end }}
+        </ul>
+      </section>
+
+      <section class="ak-part" aria-labelledby="status">
+        <h2 id="status">{{ $p.status.title }}</h2>
+        <p class="ak-text">{{ partial "home/md.html" $p.status.text }}</p>
+      </section>
+    </main>
+  </div>
+{{ end }}

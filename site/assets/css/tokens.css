@@ -1,0 +1,51 @@
+/*
+ * The site's palette and corners, light and dark: a desk in pale and dark ink blue, and on it a sheet of ledger paper in
+ * its yellow green, written on in blue-black ink, with red for what is taken out again. The shared stylesheets use the --poc-* names and nothing else; the --ledger-* names are for the
+ * sheet on the home page. shared/check.sh compares the accent with the --primary-* values and measures the contrast
+ * of every text.
+ */
+:root {
+  --poc-page: #fcfcfe; /* behind everything */
+  --poc-inset: #f0f2f8; /* set-in blocks, hover */
+  --poc-raised: #e4e8f2; /* buttons on code */
+  --poc-line: #c8cede; /* hairlines */
+  --poc-ink: #182036; /* text */
+  --poc-muted: #525c72; /* captions and labels */
+  --poc-accent: #24408e; /* links: the ink */
+  --primary-hue: 224deg;
+  --primary-saturation: 60%;
+  --primary-lightness: 39%;
+  --poc-accent-strong: #16296a;
+  --poc-on-accent: #ffffff;
+  --poc-focus: #24408e;
+  --poc-radius: 0.125rem;
+
+  --ledger-paper: #e5ebc9; /* the sheet */
+  --ledger-rule: #bfcb9c; /* its lines */
+  --ledger-margin: #cb6d74; /* the red double line */
+  --ledger-ink: #1b2a5c; /* entries */
+  --ledger-red: #9c1f31; /* entries taken out again */
+  --ledger-soft: #3f4f63; /* remarks between the requests */
+}
+.dark {
+  --poc-page: #141a2c;
+  --poc-inset: #1c243a;
+  --poc-raised: #27304a;
+  --poc-line: #3d4866;
+  --poc-ink: #e6e9f2;
+  --poc-muted: #a9b3ca;
+  --poc-accent: #b0c2ff;
+  --primary-hue: 226deg;
+  --primary-saturation: 100%;
+  --primary-lightness: 84%;
+  --poc-accent-strong: #ccd7ff;
+  --poc-on-accent: #101b45;
+  --poc-focus: #b0c2ff;
+
+  --ledger-paper: #2a301c;
+  --ledger-rule: #414a2c;
+  --ledger-margin: #a95561;
+  --ledger-ink: #ccd7ff;
+  --ledger-red: #ffa9ae;
+  --ledger-soft: #bcc3a4;
+}

@@ -1,0 +1,3 @@
+{{- /* Inline Markdown of the front matter; {version} is the release the docs describe. RenderString resolves links like a page does. */ -}}
+{{- $text := replace . "{version}" (partial "docs/release.html" (dict "Site" site)) -}}
+{{- return site.Home.RenderString (dict "display" "inline") $text -}}

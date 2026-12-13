@@ -1,0 +1,491 @@
+/* Everything of this site alone: its fonts and its home page. Colours come from tokens.css. */
+@font-face {
+  font-family: "Besley";
+  src: url("/fonts/besley.woff2") format("woff2");
+  font-weight: 500 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Libre Franklin";
+  src: url("/fonts/libre-franklin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+/* IBM Plex Mono, cut down. The Open Font License reserves the name "Plex" for the original. */
+@font-face {
+  font-family: "Authkit Mono";
+  src: url("/fonts/authkit-mono-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Authkit Mono";
+  src: url("/fonts/authkit-mono-semibold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+:root {
+  --hx-font-sans: "Libre Franklin", ui-sans-serif, system-ui, sans-serif;
+  --hx-font-mono: "Authkit Mono", ui-monospace, monospace;
+  --hx-default-font-family: var(--hx-font-sans);
+  --hx-default-mono-font-family: var(--hx-font-mono);
+  --ak-title: "Besley", "Clarendon", ui-serif, Georgia, serif;
+}
+
+main :is(h1, h2, h3, h4) {
+  color: var(--poc-ink);
+  font-family: var(--ak-title);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.content :is(h2, h3, h4) {
+  letter-spacing: 0;
+}
+
+/* Code in the colours of the page: comments step back, names of functions and strings carry the ink. */
+.chroma :is(.c, .ch, .cm, .c1, .cs, .cp, .cpf) {
+  color: var(--poc-muted) !important;
+  font-style: normal !important;
+}
+.chroma :is(.k, .kc, .kd, .kn, .kp, .kr, .kt, .o, .ow, .nt, .p, .n, .nx, .nb, .nc, .no, .nn, .nv, .na, .m, .mi, .mf, .mh, .gp, .err) {
+  background: none !important;
+  color: var(--poc-ink) !important;
+  font-weight: 400 !important;
+}
+.chroma :is(.k, .kc, .kd, .kn, .kr) {
+  font-weight: 600 !important;
+}
+.chroma :is(.nf, .fm, .s, .s1, .s2, .sa, .sb, .sc, .se, .si, .sr, .dl) {
+  color: var(--poc-accent) !important;
+  font-weight: 400 !important;
+}
+
+/* The name beside the logo */
+.ak-brand {
+  white-space: nowrap;
+}
+@media (width < 40rem) {
+  .ak-brand > span {
+    display: none;
+  }
+}
+
+/* The links to the page before and after, each half as wide as the text: on the narrowest screens the longest name needs
+   smaller letters. */
+@media (width < 24rem) {
+  #content > div:last-of-type > a[title] {
+    font-size: 0.875rem;
+  }
+}
+
+/* Tables scroll before they break a word. */
+.content table :is(th, td) {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.content table :is(th, td) a {
+  overflow-wrap: normal;
+}
+
+.content table code {
+  white-space: nowrap;
+}
+
+/* The home page ---------------------------------------------------------------------------------------------------- */
+
+.ak {
+  --line: 1.75rem; /* one ruled line of the sheet; everything on it is a multiple */
+  --amount: 3rem; /* the columns In and Out */
+  --margin: 2rem; /* left of the red double line */
+  margin-inline: auto;
+  max-width: 80rem;
+  min-width: 0;
+  padding: 3rem 1.5rem 5rem;
+  width: 100%;
+}
+.ak a {
+  color: var(--poc-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.ak a:hover {
+  text-decoration-thickness: 2px;
+}
+.ak code {
+  font-size: 0.9em;
+}
+.ak-head,
+.ak-spread {
+  display: grid;
+  gap: 2.5rem 3.5rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ak h1 {
+  font-size: clamp(2rem, 1.35rem + 2.9vw, 3.25rem);
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+.ak-nobreak {
+  white-space: nowrap;
+}
+.ak h2 {
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+.ak-lead {
+  font-size: 1.125rem;
+  line-height: 1.55;
+}
+.ak-get {
+  margin-top: 1.25rem;
+}
+.ak-get code {
+  background-color: var(--poc-inset);
+  border-inline-start: 3px solid var(--poc-accent);
+  display: block;
+  font-size: 0.875rem;
+  overflow-x: auto;
+  padding: 0.75rem 0.875rem;
+  white-space: nowrap;
+}
+.ak-go {
+  display: flex;
+  flex-wrap: wrap;
+  font-weight: 600;
+  gap: 0.25rem 1.5rem;
+  margin-top: 1rem;
+}
+.ak-small {
+  color: var(--poc-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  margin-top: 1rem;
+}
+.ak-text {
+  line-height: 1.6;
+  margin-top: 0.5rem;
+  max-width: 42rem;
+}
+.ak-spread {
+  align-items: start;
+  margin-top: 3.5rem;
+}
+
+/* The switch: index tabs that stick out of the sheet. The radio button lies over its tab, so it is what is clicked,
+   what has the focus and what shows it. */
+.ak-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 1.25rem;
+}
+.ak-switch legend {
+  float: left;
+  line-height: 2.5rem;
+  margin-inline-end: 0.5rem;
+}
+.ak-switch label {
+  display: block;
+  position: relative;
+}
+.ak-switch input {
+  appearance: none;
+  cursor: pointer;
+  inset: 0;
+  margin: 0;
+  position: absolute;
+  z-index: 1;
+}
+.ak-switch input:focus-visible {
+  outline-offset: -3px;
+}
+.ak-switch span {
+  border: 1px solid var(--poc-line);
+  border-block-end: 0;
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 2.5rem;
+  padding: 0 0.875rem;
+}
+.ak-switch input:hover + span {
+  background-color: var(--poc-inset);
+}
+.ak-switch input:checked + span {
+  background-color: var(--ledger-paper);
+  border-color: var(--ledger-paper);
+  color: var(--ledger-ink);
+  font-weight: 600;
+}
+
+/* The sheet: ruled lines, the red double line of the margin, and one line before each amount column, down to the
+   last empty line. */
+.ak-sheet {
+  background-color: var(--ledger-paper);
+  background-image:
+    linear-gradient(
+      90deg,
+      transparent var(--margin),
+      var(--ledger-margin) var(--margin) calc(var(--margin) + 1px),
+      transparent calc(var(--margin) + 1px) calc(var(--margin) + 3px),
+      var(--ledger-margin) calc(var(--margin) + 3px) calc(var(--margin) + 4px),
+      transparent calc(var(--margin) + 4px)
+    ),
+    linear-gradient(
+      270deg,
+      transparent var(--amount),
+      var(--ledger-margin) var(--amount) calc(var(--amount) + 1px),
+      transparent calc(var(--amount) + 1px) calc(2 * var(--amount)),
+      var(--ledger-margin) calc(2 * var(--amount)) calc(2 * var(--amount) + 1px),
+      transparent calc(2 * var(--amount) + 1px)
+    ),
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 calc(var(--line) - 1px),
+      var(--ledger-rule) calc(var(--line) - 1px) var(--line)
+    );
+  color: var(--ledger-ink);
+  display: grid;
+  line-height: var(--line);
+  padding-block: var(--line);
+}
+.ak-entries {
+  align-self: start;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  grid-area: 1 / 1;
+  table-layout: fixed;
+  visibility: hidden;
+  width: 100%;
+}
+.ak-ledger:has([value="password"]:checked) [data-method="password"],
+.ak-ledger:has([value="totp"]:checked) [data-method="totp"],
+.ak-ledger:has([value="passkey"]:checked) [data-method="passkey"],
+.ak-ledger:has([value="oauth"]:checked) [data-method="oauth"] {
+  visibility: visible;
+}
+.ak-entries caption {
+  color: var(--ledger-soft);
+  padding-inline: calc(var(--margin) + 1rem) calc(2 * var(--amount) + 0.75rem);
+  text-align: start;
+}
+.ak-entries :is(th, td) {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  padding: 0;
+  text-align: start;
+  vertical-align: top;
+}
+.ak-entries tr > :first-child {
+  padding-inline: calc(var(--margin) + 1rem) 0.75rem;
+  position: relative;
+}
+.ak-entries tr > :not(:first-child) {
+  font-family: var(--hx-font-mono);
+  padding-inline-end: 1rem;
+  text-align: end;
+  width: var(--amount);
+}
+.ak-entries thead th:not(:first-child) {
+  color: var(--ledger-soft);
+  font-family: var(--hx-font-sans);
+  font-size: 0.875rem;
+  padding-inline-end: 0.75rem;
+}
+.ak-entries code {
+  font-size: 0.875rem;
+}
+.ak-request th > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  justify-content: space-between;
+}
+.ak-entries tbody + tbody .ak-request > * {
+  padding-block-start: var(--line);
+}
+.ak-request code {
+  font-weight: 700;
+}
+.ak-request code + code {
+  font-weight: 400;
+}
+.ak-entries .ak-away td {
+  color: var(--ledger-soft);
+  font-style: normal;
+  padding-inline-start: calc(var(--margin) + 2.5rem);
+}
+.ak-entries .ak-out td {
+  color: var(--ledger-red);
+}
+.ak-entries tfoot th {
+  font-weight: 600;
+}
+/* An account is closed with one line over the total and two below it. */
+.ak-entries tfoot td {
+  background-image: linear-gradient(currentcolor, currentcolor), linear-gradient(currentcolor, currentcolor), linear-gradient(currentcolor, currentcolor);
+  background-position: right 0.75rem top 0, right 0.75rem top calc(var(--line) - 4px), right 0.75rem top calc(var(--line) - 1px);
+  background-repeat: no-repeat;
+  background-size: 1.5rem 1px;
+  font-weight: 700;
+}
+
+/* The mark in the margin of an entry that the password sign-in does not have. */
+.ak-mark {
+  background-color: currentcolor;
+  block-size: 0.5rem;
+  display: inline-block;
+  inline-size: 0.5rem;
+}
+.ak-own .ak-mark {
+  color: var(--ledger-ink);
+  inset-block-start: calc((var(--line) - 0.5rem) / 2);
+  inset-inline-start: calc((var(--margin) - 0.5rem) / 2);
+  position: absolute;
+}
+.ak-legend {
+  color: var(--poc-ink);
+}
+.ak-legend .ak-mark {
+  color: var(--ledger-ink);
+  margin-inline-end: 0.25rem;
+}
+
+/* The Go code */
+.ak-source {
+  border-block: 1px solid var(--poc-line);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  margin-top: 1.25rem;
+  overflow-x: auto;
+  padding-block: 1rem;
+}
+.ak-source pre {
+  background: none !important;
+  font-family: var(--hx-font-mono);
+}
+.ak-source code {
+  font-size: 0.8125rem;
+}
+.ak-code ul {
+  font-weight: 600;
+  margin-top: 1rem;
+}
+.ak-code li {
+  padding-block: 0.25rem;
+}
+
+/* The rest is quiet: the heading beside its text. */
+.ak-part {
+  border-top: 1px solid var(--poc-line);
+  display: grid;
+  gap: 1rem 3.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 4rem;
+  padding-top: 1.75rem;
+}
+.ak-part .ak-text {
+  margin-top: 0;
+}
+.ak-covers > div {
+  display: grid;
+  gap: 0 1.5rem;
+  line-height: 1.6;
+  padding-bottom: 0.875rem;
+}
+.ak-covers dt {
+  font-weight: 600;
+}
+.ak-border {
+  display: grid;
+  gap: 1.5rem 3rem;
+  line-height: 1.55;
+}
+.ak-border h3 {
+  font-size: 1.125rem;
+}
+.ak-border li {
+  padding-block: 0.375rem;
+}
+.ak-not {
+  line-height: 1.6;
+  list-style: disc;
+  max-width: 46rem;
+  padding-inline-start: 1.125rem;
+}
+.ak-not li + li {
+  margin-top: 0.625rem;
+}
+
+@media (width >= 40rem) {
+  .ak-covers > div {
+    grid-template-columns: 6rem minmax(0, 1fr);
+  }
+  .ak-border {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (width >= 64rem) {
+  .ak {
+    padding-top: 4rem;
+  }
+  .ak-head,
+  .ak-spread {
+    grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
+  }
+  .ak-part {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  }
+}
+/* On a phone the sheet is as long as its entries. */
+@media (width < 40rem) {
+  .ak {
+    --amount: 2.125rem;
+    --margin: 1rem;
+    padding-top: 2rem;
+  }
+  .ak-switch legend {
+    float: none;
+    width: 100%;
+  }
+  .ak-switch span {
+    font-size: 0.875rem;
+    padding-inline: 0.625rem;
+  }
+  .ak-sheet {
+    margin-inline: -1.5rem;
+  }
+  .ak-entries {
+    display: none;
+    font-size: 0.875rem;
+  }
+  .ak-ledger:has([value="password"]:checked) [data-method="password"],
+  .ak-ledger:has([value="totp"]:checked) [data-method="totp"],
+  .ak-ledger:has([value="passkey"]:checked) [data-method="passkey"],
+  .ak-ledger:has([value="oauth"]:checked) [data-method="oauth"] {
+    display: table;
+  }
+  .ak-entries code {
+    font-size: 0.8125rem;
+  }
+  .ak-entries tr > :first-child {
+    padding-inline: calc(var(--margin) + 0.75rem) 0.5rem;
+  }
+  .ak-entries caption {
+    padding-inline: calc(var(--margin) + 0.75rem) calc(2 * var(--amount) + 0.5rem);
+  }
+  .ak-entries tr > :not(:first-child) {
+    padding-inline-end: 0.75rem;
+  }
+  .ak-entries thead th:not(:first-child) {
+    padding-inline-end: 0.375rem;
+  }
+  .ak-entries tfoot td {
+    background-position: right 0.5rem top 0, right 0.5rem top calc(var(--line) - 4px), right 0.5rem top calc(var(--line) - 1px);
+  }
+  .ak-entries .ak-away td {
+    padding-inline-start: calc(var(--margin) + 1.5rem);
+  }
+}

@@ -1,0 +1,21 @@
+{{- /* The fields of an object schema as a Markdown table. Takes doc, node, and optional = the word for "may be missing". */ -}}
+{{- $doc := .doc -}}
+{{- $schema := partial "openapi/resolve.html" (dict "doc" $doc "node" .node) -}}
+{{- $parts := $schema.allOf | default (slice $schema) -}}
+{{- $rows := slice -}}
+{{- range $parts -}}
+  {{- $part := partial "openapi/resolve.html" (dict "doc" $doc "node" .) -}}
+  {{- range $name, $node := $part.properties -}}
+    {{- $s := partial "openapi/resolve.html" (dict "doc" $doc "node" $node) -}}
+    {{- $about := replace (strings.TrimSpace ($s.description | default "")) "\n" " " -}}
+    {{- $inner := $s }}{{ if eq $s.type "array" }}{{ $inner = $s.items }}{{ end -}}
+    {{- if and (eq $inner.type "object") $inner.properties (not $s.ref) -}}
+      {{- $names := slice }}{{ range $n, $_ := $inner.properties }}{{ $names = $names | append (printf "`%s`" $n) }}{{ end -}}
+      {{- $about = strings.TrimPrefix ". " (printf "%s. With %s" $about (delimit $names ", " " and ")) -}}
+    {{- end -}}
+    {{- $required := cond (in ($part.required | default slice) $name) "yes" "no" -}}
+    {{- $rows = $rows | append (printf "| `%s` | %s | %s | %s |" $name (partial "openapi/type.html" (dict "doc" $doc "node" $node)) $required $about) -}}
+  {{- end -}}
+{{- end -}}
+{{- $out := delimit (slice (printf "| Field | Type | %s | Notes |\n| --- | --- | --- | --- |" .column) (delimit $rows "\n")) "\n" -}}
+{{- return $out -}}

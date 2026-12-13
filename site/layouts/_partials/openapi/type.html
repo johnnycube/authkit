@@ -1,0 +1,23 @@
+{{- /* The type of a schema in words, as Markdown. Takes doc and node. Schemas listed under "Types" become links. */ -}}
+{{- $s := partial "openapi/resolve.html" . -}}
+{{- $doc := .doc -}}
+{{- $named := slice "Account" "AltchaChallenge" "CeremonyResponse" "ExportDocument" "Identity" "LoginResponse" "Passkey" "Session" "User" -}}
+{{- $type := "" -}}
+{{- if in $named $s.ref -}}
+  {{- $type = printf "[%s](#type-%s)" $s.ref (lower $s.ref) -}}
+{{- else if isset $s "const" -}}
+  {{- $type = printf "`%v`" $s.const -}}
+{{- else if $s.enum -}}
+  {{- $values := slice }}{{ range $s.enum }}{{ $values = $values | append (printf "`%v`" .) }}{{ end -}}
+  {{- $type = delimit $values ", " " or " -}}
+{{- else if eq $s.type "array" -}}
+  {{- $type = printf "list of %s" (partial "openapi/type.html" (dict "doc" $doc "node" $s.items)) -}}
+  {{- if eq (index ($s.items | default dict) "type") "object" }}{{ $type = "list of objects" }}{{ end -}}
+{{- else if eq $s.format "date-time" -}}
+  {{- $type = "time, RFC 3339" -}}
+{{- else if eq $s.format "uuid" -}}
+  {{- $type = "UUID" -}}
+{{- else -}}
+  {{- $type = $s.type | default "any JSON" -}}
+{{- end -}}
+{{- return $type -}}
