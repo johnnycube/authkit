@@ -166,7 +166,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Start a passkey assertion as second factor */
+    /** Start a passkey assertion as second factor (user verification required) */
     post: operations["loginPasskeyBegin"];
     delete?: never;
     options?: never;

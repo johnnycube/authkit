@@ -1,6 +1,7 @@
 package authkit
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -213,6 +214,29 @@ func TestEmailChangeDropsOlderLink(t *testing.T) {
 		if r := c.do("POST", "/auth/email/confirm", map[string]string{"token": link}); r.errCode() != "invalid_token" {
 			t.Errorf("%s: older link answers %d %s", name, r.StatusCode, r.body)
 		}
+	}
+}
+
+// a key that only notices a touch is no second factor; it would open sudo mode after a provider's old login.
+func TestSecondFactorPasskeyVerifiesTheUser(t *testing.T) {
+	e := newEnv(t)
+	c, email := e.loggedIn()
+	pk := registerPasskey(t, c, "key")
+	c = e.client()
+	c.expect("POST", "/auth/login", map[string]string{"email": email, "password": testPassword}, http.StatusOK, nil)
+	for _, tc := range []struct {
+		touchOnly bool
+		want      int
+	}{{true, http.StatusUnauthorized}, {false, http.StatusOK}} {
+		var begin struct {
+			Options json.RawMessage `json:"options"`
+		}
+		c.expect("POST", "/auth/login/passkey/begin", nil, http.StatusOK, &begin)
+		if !strings.Contains(string(begin.Options), `"userVerification":"required"`) {
+			t.Errorf("options %s", begin.Options)
+		}
+		pk.auth.Options.UserNotVerified = tc.touchOnly
+		c.expect("POST", "/auth/login/passkey/finish", map[string]any{"credential": pk.assert(t, begin.Options)}, tc.want, nil)
 	}
 }
 

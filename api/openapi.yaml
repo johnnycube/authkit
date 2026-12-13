@@ -206,7 +206,7 @@ paths:
     post:
       tags: [session, passkeys]
       operationId: loginPasskeyBegin
-      summary: Start a passkey assertion as second factor
+      summary: Start a passkey assertion as second factor (user verification required)
       security: [{ csrf: [] }]
       responses:
         "200":

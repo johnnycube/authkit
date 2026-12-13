@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/jackc/pgx/v5"
 
@@ -393,7 +394,8 @@ func (a *Auth) handleLoginPasskeyBegin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "no_passkeys")
 		return
 	}
-	opts, sess, err := a.wa.BeginLogin(wu)
+	// It opens sudo mode, so possession of the key alone is not enough, as in handleReauthPasskeyBegin.
+	opts, sess, err := a.wa.BeginLogin(wu, webauthn.WithUserVerification(protocol.VerificationRequired))
 	if err != nil {
 		a.internalError(w, r, err)
 		return

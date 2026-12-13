@@ -21,6 +21,8 @@ Migrations: none.
   was registered last. Somebody could register an address they do not own, let its owner open the link, and sign in
   with their own password; a passkey added then survived the owner's password reset. Verifying now needs the mailed
   token and the account's password ([ADR 0009](docs/adr/0009-verification-needs-the-password.md)).
+- **Sudo mode with a touch.** A passkey as second factor did not have to verify the user, although it opens sudo mode.
+  It now needs the PIN, the fingerprint or the face, as a sign-in without a password and the re-authentication do.
 - **Requests that outlived a password reset.** A request under way while the owner reset or changed the password,
   signed out everywhere or reverted an email change could still finish: a password change replaced the new password, a
   sign-in got a session, and a passkey, a provider, TOTP or a deletion request went through. Such a request now fails
@@ -39,6 +41,9 @@ Migrations: none.
   `401 password_mismatch` (nothing is verified, the token stays usable) and `503 server_busy`, and at most 10 attempts
   per account in 5 minutes. A client that sends only the token verifies nothing.
 - **Breaking:** the TypeScript client's `verifyEmail(token)` is now `verifyEmail({ token, password })`.
+- A passkey as second factor needs user verification. Registering one always did, so this concerns only people whose
+  device can no longer verify them, for example because the screen lock was turned off. They use a TOTP or recovery
+  code, or turn it on again. Without either, an operator has to delete the passkey, since a password reset keeps it.
 - `POST /auth/password/reset/confirm` answers `400 invalid_token` instead of `500` when the account is deleted at that
   moment.
 - `authkittest`: `Client.SignUp` sends the password when it verifies the address.
