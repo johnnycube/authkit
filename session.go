@@ -113,7 +113,8 @@ func (a *Auth) sessionExpiry(created, now time.Time) time.Time {
 	return exp
 }
 
-// createSession starts a session for u and sets the cookie.
+// createSession starts a session for u and sets the cookie. It ends in errStaleUser if a password reset or the like ended
+// all sessions since u was read.
 func (a *Auth) createSession(ctx context.Context, w http.ResponseWriter, r *http.Request, u db.AuthkitUser, method string) (db.AuthkitSession, error) {
 	// A login always replaces the browser's previous session.
 	if old, ok := a.cookieToken(r, cookieSession); ok {
@@ -129,8 +130,10 @@ func (a *Auth) createSession(ctx context.Context, w http.ResponseWriter, r *http
 	}
 	sess := db.AuthkitSession{ID: uuid.New(), TokenHash: h, UserID: u.ID, AuthMethod: method, UserAgent: ua,
 		CreatedAt: now, LastSeenAt: now, ExpiresAt: a.sessionExpiry(now, now), ReauthAt: now}
-	err := a.q.CreateSession(ctx, db.CreateSessionParams{ID: sess.ID, TokenHash: h, UserID: u.ID, AuthMethod: method,
-		UserAgent: ua, Now: now, ExpiresAt: sess.ExpiresAt})
+	err := a.inUserTx(ctx, u, func(q *db.Queries, _ pgx.Tx) error {
+		return q.CreateSession(ctx, db.CreateSessionParams{ID: sess.ID, TokenHash: h, UserID: u.ID, AuthMethod: method,
+			UserAgent: ua, Now: now, ExpiresAt: sess.ExpiresAt})
+	})
 	if err != nil {
 		return sess, err
 	}

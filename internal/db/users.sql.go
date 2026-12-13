@@ -335,6 +335,35 @@ func (q *Queries) ListUnverifiedBefore(ctx context.Context, arg ListUnverifiedBe
 	return items, nil
 }
 
+const lockUser = `-- name: LockUser :one
+SELECT id, email, email_verified_at, password_hash, language, security_version, totp_secret, totp_enabled_at, totp_last_step, deletion_requested_at, last_login_at, mfa_failures, mfa_failed_at, created_at, updated_at FROM authkit.users WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// Serializes the writers of one account. Unlike FOR UPDATE it lets others insert rows that reference the user, which
+// the host does in transactions of its own.
+func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) (AuthkitUser, error) {
+	row := q.db.QueryRow(ctx, lockUser, id)
+	var i AuthkitUser
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.EmailVerifiedAt,
+		&i.PasswordHash,
+		&i.Language,
+		&i.SecurityVersion,
+		&i.TotpSecret,
+		&i.TotpEnabledAt,
+		&i.TotpLastStep,
+		&i.DeletionRequestedAt,
+		&i.LastLoginAt,
+		&i.MfaFailures,
+		&i.MfaFailedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const lockUserForPurge = `-- name: LockUserForPurge :one
 SELECT id, email, email_verified_at, password_hash, language, security_version, totp_secret, totp_enabled_at, totp_last_step, deletion_requested_at, last_login_at, mfa_failures, mfa_failed_at, created_at, updated_at FROM authkit.users WHERE id = $1 FOR UPDATE
 `

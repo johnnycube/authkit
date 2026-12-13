@@ -188,7 +188,7 @@ func (a *Auth) handlePasskeyLoginFinish(w http.ResponseWriter, r *http.Request) 
 		a.internalError(w, r, err)
 		return
 	}
-	a.respondLogin(w, r, found.u, "passkey", true)
+	a.respondLogin(w, r, found.u, "passkey", true, "passkey_invalid")
 }
 
 func (a *Auth) handleReauthPasskeyBegin(w http.ResponseWriter, r *http.Request, p *principal) {
@@ -291,13 +291,15 @@ func (a *Auth) handlePasskeyRegisterFinish(w http.ResponseWriter, r *http.Reques
 	}
 	data, _ := json.Marshal(cred)
 	pk := passkey{ID: uuid.New(), Name: passkeyName(req.Name), CreatedAt: a.now()}
-	err = a.q.CreateWebAuthnCredential(r.Context(), db.CreateWebAuthnCredentialParams{ID: pk.ID, UserID: p.user.ID, CredentialID: cred.ID, Name: pk.Name, Data: data, Now: pk.CreatedAt})
+	err = a.inUserTx(r.Context(), p.user, func(q *db.Queries, _ pgx.Tx) error {
+		return q.CreateWebAuthnCredential(r.Context(), db.CreateWebAuthnCredentialParams{ID: pk.ID, UserID: p.user.ID, CredentialID: cred.ID, Name: pk.Name, Data: data, Now: pk.CreatedAt})
+	})
 	if isUniqueViolation(err) {
 		writeError(w, http.StatusConflict, "passkey_exists")
 		return
 	}
 	if err != nil {
-		a.internalError(w, r, err)
+		a.sessionError(w, r, err)
 		return
 	}
 	a.audit(r.Context(), "passkey_added", p.user.ID)

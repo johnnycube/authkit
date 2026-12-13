@@ -64,6 +64,11 @@ WHERE deletion_requested_at IS NOT NULL AND deletion_requested_at < sqlc.arg(bef
   AND (deletion_requested_at, id) > (sqlc.arg(after_at)::timestamptz, sqlc.arg(after_id)::uuid)
 ORDER BY deletion_requested_at, id LIMIT @max_rows;
 
+-- name: LockUser :one
+-- Serializes the writers of one account. Unlike FOR UPDATE it lets others insert rows that reference the user, which
+-- the host does in transactions of its own.
+SELECT * FROM authkit.users WHERE id = @id FOR NO KEY UPDATE;
+
 -- name: LockUserForPurge :one
 SELECT * FROM authkit.users WHERE id = @id FOR UPDATE;
 

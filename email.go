@@ -64,7 +64,7 @@ func (a *Auth) handleEmailConfirm(w http.ResponseWriter, r *http.Request) {
 	var revert string
 	err := a.inTx(ctx, func(q *db.Queries, _ pgx.Tx) error {
 		var err error
-		if u, err = q.LockUserForPurge(ctx, t.UserID); err != nil {
+		if u, err = q.LockUser(ctx, t.UserID); err != nil {
 			return err
 		}
 		if t.SecurityVersion != u.SecurityVersion || t.PreviousEmail == nil || *t.PreviousEmail != u.Email {
@@ -113,7 +113,7 @@ func (a *Auth) handleEmailRevert(w http.ResponseWriter, r *http.Request) {
 	var reset string
 	err := a.inTx(ctx, func(q *db.Queries, _ pgx.Tx) error {
 		var err error
-		if u, err = q.LockUserForPurge(ctx, t.UserID); err != nil {
+		if u, err = q.LockUser(ctx, t.UserID); err != nil {
 			return err
 		}
 		reset, err = a.revertEmail(ctx, q, u, t)

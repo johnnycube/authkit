@@ -176,6 +176,10 @@ func (a *Auth) handleSessionRevoke(w http.ResponseWriter, r *http.Request, p *pr
 func (a *Auth) handleLogoutAll(w http.ResponseWriter, r *http.Request, p *principal) {
 	ctx := r.Context()
 	err := a.inTx(ctx, func(q *db.Queries, _ pgx.Tx) error {
+		// Not inUserTx: signing out has to succeed whatever happened to the credentials.
+		if _, err := q.LockUser(ctx, p.user.ID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 		if err := a.revokeCredentialsState(ctx, q, p.user.ID); err != nil {
 			return err
 		}
@@ -242,9 +246,12 @@ func (a *Auth) removeLoginMethod(w http.ResponseWriter, r *http.Request, p *prin
 	}
 	ctx := r.Context()
 	err := a.inTx(ctx, func(q *db.Queries, _ pgx.Tx) error {
-		u, err := q.LockUserForPurge(ctx, p.user.ID)
+		u, err := q.LockUser(ctx, p.user.ID)
 		if err != nil {
 			return err
+		}
+		if u.SecurityVersion != p.user.SecurityVersion {
+			return errStaleUser
 		}
 		n, err := del(ctx, q)
 		if err != nil {
@@ -268,7 +275,7 @@ func (a *Auth) removeLoginMethod(w http.ResponseWriter, r *http.Request, p *prin
 	case errors.Is(err, errLastMethod):
 		writeError(w, http.StatusConflict, "last_login_method")
 	case err != nil:
-		a.internalError(w, r, err)
+		a.sessionError(w, r, err)
 	default:
 		a.audit(ctx, event, p.user.ID, slog.String("path", r.URL.Path))
 		w.WriteHeader(http.StatusNoContent)

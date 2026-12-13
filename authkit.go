@@ -201,6 +201,34 @@ func (a *Auth) inTx(ctx context.Context, fn func(q *db.Queries, tx pgx.Tx) error
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error { return fn(a.q.WithTx(tx), tx) })
 }
 
+var errStaleUser = errors.New("credentials changed since the request read the account")
+
+// inUserTx is inTx with u's row locked, and ends in errStaleUser unless the account still has the security version of
+// u and no deletion request that u does not show. A request proves a credential against the row it read; without this
+// check it could finish after a password reset and undo it. Every transaction locks the user's row before it touches
+// any other row of that user, so that two of them cannot deadlock.
+func (a *Auth) inUserTx(ctx context.Context, u db.AuthkitUser, fn func(q *db.Queries, tx pgx.Tx) error) error {
+	return a.inTx(ctx, func(q *db.Queries, tx pgx.Tx) error {
+		cur, err := q.LockUser(ctx, u.ID)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && (cur.SecurityVersion != u.SecurityVersion || cur.DeletionRequestedAt != nil && u.DeletionRequestedAt == nil) {
+			return errStaleUser
+		}
+		if err != nil {
+			return err
+		}
+		return fn(q, tx)
+	})
+}
+
+// sessionError answers a failed write of a signed-in user: 401 if the session ended under it, otherwise 500.
+func (a *Auth) sessionError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, errStaleUser) {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	a.internalError(w, r, err)
+}
+
 func publicUser(u db.AuthkitUser) User {
 	return User{ID: u.ID, Email: u.Email, EmailVerified: u.EmailVerifiedAt != nil, Language: u.Language,
 		CreatedAt: u.CreatedAt, DeletionRequestedAt: u.DeletionRequestedAt}

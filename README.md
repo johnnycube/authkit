@@ -40,8 +40,9 @@ one database, no token juggling, and security defaults that are hard to get righ
 ## Security model
 
 - **Sessions** are 256-bit random tokens in a `__Host-` cookie (`HttpOnly`, `Secure`, `SameSite=Lax`), stored as
-  HMAC-SHA256 hashes. They slide for 30 days, end 90 days after login, and are revoked instantly by logout,
-  password changes and email reverts ([ADR 0002](docs/adr/0002-server-side-sessions-over-jwt.md)).
+  HMAC-SHA256 hashes. They slide for 30 days and end 90 days after login. A logout revokes one at once, a password
+  change every other one, and a password reset, sign out everywhere or an email revert all of them
+  ([ADR 0002](docs/adr/0002-server-side-sessions-over-jwt.md)).
 - **Requests** that change state must come from `FRONTEND_ORIGIN` and carry a CSRF token, also on the host's routes
   behind `RequireUser`.
 - **Secrets at rest**: passwords as argon2id, every token as a keyed hash, TOTP secrets encrypted with AES-256-GCM.

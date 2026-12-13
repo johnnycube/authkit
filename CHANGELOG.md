@@ -6,6 +6,23 @@ All notable changes to authkit are documented here. The format follows
 [ADR 0008](docs/adr/0008-public-surface-and-stability.md). The Go module and the TypeScript client share one
 version.
 
+## [Unreleased]
+
+Migrations: none.
+
+### Security
+
+- **Requests that outlived a password reset.** A request under way while the owner reset or changed the password,
+  signed out everywhere or reverted an email change could still finish: a password change replaced the new password, a
+  sign-in got a session, and a passkey, a provider, TOTP or a deletion request went through. Such a request now fails
+  with `401`, as with wrong credentials or without a session, and an OAuth flow with `?error=state_invalid`. A deletion
+  request stops it in the same way.
+
+### Changed
+
+- `POST /auth/password/reset/confirm` answers `400 invalid_token` instead of `500` when the account is deleted at that
+  moment.
+
 ## [0.1.0] - 2026-11-29
 
 First public release.
@@ -45,4 +62,5 @@ Migrations: `00001_init` (schema `authkit`).
   JavaScript, and helpers for mail-link and OAuth result pages. Distributed as a tarball on the GitHub release,
   signed with cosign (keyless), with an SBOM and SLSA provenance.
 
+[Unreleased]: https://github.com/johnnycube/authkit/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/johnnycube/authkit/releases/tag/v0.1.0

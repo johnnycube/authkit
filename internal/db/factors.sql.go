@@ -290,7 +290,7 @@ func (q *Queries) RenameWebAuthnCredential(ctx context.Context, arg RenameWebAut
 	return result.RowsAffected(), nil
 }
 
-const touchOAuthIdentity = `-- name: TouchOAuthIdentity :exec
+const touchOAuthIdentity = `-- name: TouchOAuthIdentity :execrows
 UPDATE authkit.oauth_identities SET last_used_at = $1::timestamptz, email = $2 WHERE id = $3
 `
 
@@ -300,9 +300,12 @@ type TouchOAuthIdentityParams struct {
 	ID    uuid.UUID
 }
 
-func (q *Queries) TouchOAuthIdentity(ctx context.Context, arg TouchOAuthIdentityParams) error {
-	_, err := q.db.Exec(ctx, touchOAuthIdentity, arg.Now, arg.Email, arg.ID)
-	return err
+func (q *Queries) TouchOAuthIdentity(ctx context.Context, arg TouchOAuthIdentityParams) (int64, error) {
+	result, err := q.db.Exec(ctx, touchOAuthIdentity, arg.Now, arg.Email, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateWebAuthnCredentialData = `-- name: UpdateWebAuthnCredentialData :exec

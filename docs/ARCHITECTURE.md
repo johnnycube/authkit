@@ -59,6 +59,10 @@ External libraries do the security-critical work: argon2id (`alexedwards/argon2i
   atomically (`UPDATE … WHERE used_at IS NULL … RETURNING`). Email change and revert follow ADR 0006.
 - **Flows** hold short-lived server state keyed by a token: pending logins between factors (cookie), WebAuthn
   ceremonies (`ceremony_id` in the body) and OAuth state, nonce and PKCE verifier (cookie bound to the browser).
+- **Writes after a checked credential** (session, password, passkey, TOTP, provider link, restore, deletion request)
+  lock the user's row and compare its `security_version` with the one read before the check (`inUserTx`). A request
+  that a password reset, password change, sign out everywhere, email revert or deletion request overtakes fails instead
+  of undoing it.
 - **Login**: first factor (password, passkey, OAuth) → second factor if TOTP or a passkey exists (a user-verified
   passkey counts as both) → restore offer if deletion is pending → session.
 - **Abuse**: per-IP limits (IPv6 by /64); failed logins escalate to ALTCHA (per account or IP) and a per-IP

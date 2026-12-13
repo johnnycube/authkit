@@ -37,7 +37,7 @@ SELECT * FROM authkit.oauth_identities WHERE provider = @provider AND subject = 
 -- name: ListOAuthIdentities :many
 SELECT * FROM authkit.oauth_identities WHERE user_id = @user_id ORDER BY created_at;
 
--- name: TouchOAuthIdentity :exec
+-- name: TouchOAuthIdentity :execrows
 UPDATE authkit.oauth_identities SET last_used_at = sqlc.arg(now)::timestamptz, email = @email WHERE id = @id;
 
 -- name: DeleteOAuthIdentity :execrows

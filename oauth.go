@@ -151,6 +151,7 @@ type oauthState struct {
 	Mode      string     `json:"mode"`
 	Language  string     `json:"language"`
 	SessionID *uuid.UUID `json:"session_id,omitempty"`
+	Version   int64      `json:"version"` // security version of the signed-in user at the start
 }
 
 type oauthStartRequest struct {
@@ -185,7 +186,7 @@ func (a *Auth) handleOAuthStart(w http.ResponseWriter, r *http.Request) {
 		if req.Mode == oauthLink && !a.requireSudo(w, pr) {
 			return
 		}
-		st.SessionID, userID, st.Language = &pr.session.ID, &pr.user.ID, pr.user.Language
+		st.SessionID, userID, st.Language, st.Version = &pr.session.ID, &pr.user.ID, pr.user.Language, pr.user.SecurityVersion
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_mode")
 		return
@@ -412,11 +413,16 @@ func (a *Auth) oauthLogin(w http.ResponseWriter, r *http.Request, st oauthState,
 func (a *Auth) oauthKnownIdentity(w http.ResponseWriter, r *http.Request, ident db.AuthkitOauthIdentity, email, method string) {
 	ctx := r.Context()
 	u, err := a.q.GetUserByID(ctx, ident.UserID)
+	var n int64
 	if err == nil {
-		err = a.q.TouchOAuthIdentity(ctx, db.TouchOAuthIdentityParams{ID: ident.ID, Email: email, Now: a.now()})
+		n, err = a.q.TouchOAuthIdentity(ctx, db.TouchOAuthIdentityParams{ID: ident.ID, Email: email, Now: a.now()})
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		a.internalError(w, r, err)
+		return
+	}
+	if n == 0 { // unlinked or deleted since it was looked up
+		a.redirectResult(w, r, a.cfg.DefaultLanguage, "error", "state_invalid")
 		return
 	}
 	if u.EmailVerifiedAt == nil {
@@ -428,6 +434,10 @@ func (a *Auth) oauthKnownIdentity(w http.ResponseWriter, r *http.Request, ident 
 
 func (a *Auth) oauthProceed(w http.ResponseWriter, r *http.Request, u db.AuthkitUser, method string) {
 	resp, err := a.proceed(r.Context(), w, r, u, method, false)
+	if errors.Is(err, errStaleUser) {
+		a.redirectResult(w, r, u.Language, "error", "state_invalid")
+		return
+	}
 	if err != nil {
 		a.internalError(w, r, err)
 		return
@@ -453,7 +463,13 @@ func (a *Auth) oauthLink(w http.ResponseWriter, r *http.Request, st oauthState, 
 		a.internalError(w, r, err)
 		return
 	}
-	err = a.q.CreateOAuthIdentity(ctx, db.CreateOAuthIdentityParams{ID: uuid.New(), UserID: *userID, Provider: st.Provider, Subject: c.Subject, Email: c.Email, Now: a.now()})
+	err = a.inUserTx(ctx, db.AuthkitUser{ID: *userID, SecurityVersion: st.Version}, func(q *db.Queries, _ pgx.Tx) error {
+		return q.CreateOAuthIdentity(ctx, db.CreateOAuthIdentityParams{ID: uuid.New(), UserID: *userID, Provider: st.Provider, Subject: c.Subject, Email: c.Email, Now: a.now()})
+	})
+	if errors.Is(err, errStaleUser) {
+		a.redirectResult(w, r, st.Language, "error", "state_invalid")
+		return
+	}
 	if isUniqueViolation(err) {
 		a.redirectResult(w, r, st.Language, "error", "identity_in_use")
 		return
