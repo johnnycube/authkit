@@ -33,7 +33,7 @@ GOVULNCHECK_VERSION ?= v1.11.0
 # renovate: datasource=go depName=github.com/google/go-licenses/v2
 GO_LICENSES_VERSION ?= v2.0.1
 # renovate: datasource=go depName=github.com/sqlc-dev/sqlc
-SQLC_VERSION        ?= v1.31.1
+SQLC_VERSION        ?= v1.32.0
 # renovate: datasource=go depName=golang.org/x/exp
 GORELEASE_VERSION   ?= v0.0.0-20261221221335-b60be12c2001
 # renovate: datasource=go depName=github.com/go-gremlins/gremlins
