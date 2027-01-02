@@ -61,7 +61,7 @@
     "ajv-formats": "3.0.1",
     "fetch-cookie": "3.2.0",
     "knip": "6.55.0",
-    "license-checker-rseidelsohn": "5.0.1",
+    "license-checker-rseidelsohn": "6.0.0",
     "openapi-typescript": "7.13.0",
     "tough-cookie": "6.1.1",
     "typescript": "5.9.3",
